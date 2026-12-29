@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kvartal 9</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/estilo.css">
+<script type="importmap">{"imports":{"three":"./lib/three/build/three.module.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<div id="dano"></div>
+<div id="cinta" hidden><b>KV-9</b> <span></span></div>
+<div id="marca" hidden></div>
+<div id="hud" hidden>
+  <div id="estado"><div id="figura"></div>
+    <div><div id="heridas"></div><div class="barra" title="Resistencia"><i id="aire"></i></div><div id="postura"></div></div></div>
+  <div id="punto"></div>
+  <div id="accion" hidden><b></b><span></span></div>
+  <div id="zona" hidden><b></b><span></span></div>
+  <div id="voces"></div>
+  <div id="progreso" hidden><span></span><div class="barra"><i></i></div></div>
+  <div id="entrada" hidden><div class="placa"></div><b></b><span id="pideSalida"></span><em></em></div>
+  <div id="salidas" hidden></div>
+</div>
+<div id="avisos"></div>
+<section id="panel" hidden>
+  <nav id="pestanas"><button type="button" data-p="equipo" aria-selected="true">Equipo</button><button type="button" data-p="salud" aria-selected="false">Salud</button></nav>
+  <div class="marco" id="colEquipo"></div>
+  <div class="marco" id="colSalud" hidden></div>
+  <div class="marco" id="colLlevas"></div>
+  <div class="marco" id="colBote" hidden><div id="cerca" hidden></div><h3 id="nombreBote"></h3><div id="bote" class="rejilla"></div><button type="button" id="cogerTodo" class="suave">Coger todo</button></div>
+  <div class="marco" id="colTienda" hidden>
+    <div id="caja"><b id="dinero"></b><div id="ganado"></div></div>
+    <div id="escaparate"><div id="rotulo" lang="bg"></div><div class="estante" id="mejoras"></div><div class="estante" id="genero"></div></div>
+    <div class="servicios" id="servicios"><button type="button" id="medico" class="suave"></button><button type="button" id="otroGenero" class="suave"></button></div>
+    <div id="vende"></div>
+  </div>
+  <div id="resumen"></div>
+  <div class="marco" id="rapido"></div>
+  <button type="button" id="volver" class="suave">Volver</button><button type="button" id="siguiente" class="placa" hidden></button>
+</section>
+<section id="plano" hidden aria-labelledby="pTitulo">
+  <header><div><h2 id="pTitulo"></h2><p id="pEstado"></p></div><div id="pGanado"></div><b id="pDinero"></b></header>
+  <div id="sitios"></div><svg id="calles" aria-hidden="true"></svg>
+  <div id="pDetalle" aria-live="polite"></div>
+</section>
+<section id="suceso" hidden aria-labelledby="sTitulo"><div id="sDibujo"></div><div><h2 id="sTitulo"></h2><p id="sTexto" aria-live="polite"></p><div id="sOpciones"></div></div></section>
+<section id="vestidor" hidden><div id="vPiezas"></div><div id="vMonedas"></div><div id="vMuestras"></div><button type="button" id="vVolver" class="suave">Volver</button><button type="button" id="vAccion" class="placa"></button></section>
+<div id="oscuro"></div>
+<section id="sotano" hidden><p>Esc para volver al menú</p></section><aside id="reforma" hidden></aside>
+<div id="paso" hidden><span></span><div class="barra"><i></i></div></div>
+<div id="fantasma" hidden></div><div id="opc"></div><div id="nombre" hidden></div>
+<section id="menu">
+  <div id="titulo"><h1 class="oculta">Kvartal 9</h1><canvas id="fachada" aria-hidden="true"></canvas><p id="lema">Cruza el barrio y sal por el control de la otra punta. Entre ronda y ronda, elige por dónde sigues.</p></div>
+  <div id="fin" hidden></div>
+  <div id="cargando"><span>Cargando el barrio</span></div>
+  <div id="opciones" hidden>
+    <div><nav id="lista"><button id="jugar">Empezar partida</button><button id="abandonar" hidden>Abandonar la partida</button><button id="bajar">Bajar al sótano</button><button id="pinturas">Pinturas</button><button id="verAjustes" aria-expanded="false" aria-controls="ajustes">Ajustes</button><button id="verTeclas" aria-expanded="false" aria-controls="teclas">Controles</button></nav>
+      <div id="cartera"><span id="monedas"></span><span id="mejor"></span></div><p id="credito"><span lang="bg">Люлин 4</span>, Sofía. Trazado © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. <a href="creditos.html" target="_blank" rel="noopener">Créditos</a></p></div>
+    <div id="ajustes" class="hoja" hidden>
+      <label>Volumen <input id="vol" type="range" min="0" max="1" step="0.02" value="0.7"></label>
+      <label>Sensibilidad del ratón <input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+      <label>Efecto de cámara corporal <input id="camara" type="range" min="0" max="1" step="0.05" value="1"></label>
+      <label>Nevada <select id="nevada"><option value="2">Ventisca</option><option value="1">Media</option><option value="0">Suave</option></select></label>
+      <label>Suavizado de bordes <select id="suaviza"><option value="1">Completo (SMAA)</option><option value="0">Solo geometría</option></select></label>
+      <label>Oclusión ambiental <select id="oclusion"><option value="2">Completa</option><option value="1">Ligera</option><option value="0">Apagada</option></select></label>
+      <label>Resolución <select id="escala"><option value="0">Automática</option><option value="1">Completa</option><option value="0.77">Reescalada, 77 %</option><option value="0.67">Reescalada, 67 %</option><option value="0.5">Reescalada, 50 %</option></select></label>
+    </div>
+    <div id="teclas" class="hoja" hidden></div>
+  </div>
+</section>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
