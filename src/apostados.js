@@ -23,7 +23,7 @@ export function aposta(e, q) { e.puesto = q; e.tirador = q.clase === 'azotea' ||
 export const alcanza = (e, jug) => e.tirador || e.tac.edif.donde(jug.pos)?.p === e.aqui?.p;
 
 export function apostado(e, dt, jug, c, O) {
-  const q = e.puesto, viendo = e.ve && e.visto >= 1; e.fase = 'puesto'; e.cob = null; if (e.recarga <= 0 && e.balas <= (viendo ? 0 : 8)) e.recargar(); if (e.tirador) return tirador(e, dt, jug, c, O, q, viendo);
+  const q = e.puesto, viendo = e.ve && e.visto >= 1; e.fase = 'puesto'; e.cob = null; if (e.recarga <= 0 && e.carga <= (viendo ? 0 : 8)) e.recargar(); if (e.tirador) return tirador(e, dt, jug, c, O, q, viendo);
   // el que guarda la casa: encara la puerta, contesta a lo que ve y cambia de sitio un paso cada pocos segundos para no estar donde lo buscas
   if ((e.tLado -= dt) <= 0 || (e.miedo > 0.55 && e.tLado > 1)) { e.tLado = c ? az(1.4, 3) : az(6, 14); e.lado = [-0.55, 0, 0.55][Math.floor(Math.random() * 3)]; } const s = Math.sin(q.giro), k = Math.cos(q.giro), l = q.clase === 'rellano' ? 0.45 : 1; e.haciaPunto(O, { x: q.x + k * e.lado * l, z: q.z - s * e.lado * l }, c ? 2.2 : 1.1);
   if (viendo) { O.ap = 1; O.mira = Math.atan2(jug.pos.x - e.pos.x, jug.pos.z - e.pos.z); O.baja = e.recarga > 0 || e.miedo > 0.7; e.dispara(jug, c || { x: jug.pos.x, y: jug.pos.y, z: jug.pos.z }, e.dJug, true); return; }

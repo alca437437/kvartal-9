@@ -8,11 +8,14 @@ export const TOPE = 20; // soldados como mucho a la vez
 /** Cuántas escuadras y de cuántos en cada ronda. La puntería y la cabeza de los soldados son siempre las del nivel máximo: lo que crece es cuántos son y, desde la quinta, lo que aguantan. */
 const OLEADAS = [[4], [3, 3], [4, 3], [4, 4], [4, 3, 3], [4, 4, 4]], CASA = [2, 3, 3, 4, 4, 5], TIRADORES = [1, 1, 2, 2, 3, 3]; // en la calle por escuadras; dentro de las casas; en ventanas y tejados
 const toca = (l, ronda) => l[Math.min(ronda, l.length) - 1];
+/** La primera ronda es más blanda: van con pistola, tardan más en darse cuenta de que estás ahí (`atento` multiplica lo rápido que te ven) y en tirar (`reflejos`, el tiempo hasta el primer tiro). Sin francotiradores, que con pistola no pintan nada: ese hombre espera dentro de una casa. */
+export const ESTRENO = { arma: 'pistola', atento: 0.6, reflejos: 1.5 };
 /** Los soldados de una ronda. `tipo` = la clase de barrio (BARRIOS en camino.js) y `aj` = lo que has cambiado por el camino. */
 export function oleada(ronda, tipo = {}, aj = {}) {
   const e = [...toca(OLEADAS, ronda), ...(tipo.escuadras || []), ...(aj.escuadras || [])]; let menos = aj.menos || 0; while (menos > 0 && Math.max(...e) > 2) { e[e.indexOf(Math.max(...e))]--; menos--; }
   const q = { escuadras: e, casa: toca(CASA, ronda) + (tipo.casa || 0), tiradores: Math.max(0, toca(TIRADORES, ronda) + (tipo.tiradores || 0) + (aj.tiradores || 0)), vida: 100 * Math.min(1.8, 1 + Math.max(0, ronda - 4) * 0.08) };
-  while (e.reduce((s, n) => s + n, 0) + q.casa + q.tiradores > TOPE && Math.max(...e) > 2) e[e.indexOf(Math.max(...e))]--; return q;
+  while (e.reduce((s, n) => s + n, 0) + q.casa + q.tiradores > TOPE && Math.max(...e) > 2) e[e.indexOf(Math.max(...e))]--;
+  if (ronda === 1) { q.casa += q.tiradores; q.tiradores = 0; q.trae = ESTRENO; } return q;
 }
 
 /** Monedas por las rondas superadas: 10 la primera y dos más cada una de las siguientes. Morir en la primera no da nada. */

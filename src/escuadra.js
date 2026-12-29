@@ -65,7 +65,7 @@ export class Escuadra {
     }
     if (this.t < this.enfria || this.t < this.repliega || edad > MANIOBRA.edad || vivos.length < 2) return; this.enfria = this.t + 2;
     const cand = vivos.filter((e) => { const d = Math.hypot(e.pos.x - c.x, e.pos.z - c.z); return d > MANIOBRA.minimo && d < MANIOBRA.maximo; }); if (cand.length < 2) return;
-    let f = null, mejor = -1e9; for (const e of cand) { if (e.pierna || e.balas < MANIOBRA.balas || (e.ve && e.visto >= 1)) continue; const s = e.audacia + e.vida * 0.005 + e.balas * 0.01 - e.miedo; if (s > mejor) { mejor = s; f = e; } } if (!f) return;
+    let f = null, mejor = -1e9; for (const e of cand) { if (e.pierna || e.carga < MANIOBRA.balas || (e.ve && e.visto >= 1)) continue; const s = e.audacia + e.vida * 0.005 + e.carga * 0.01 - e.miedo; if (s > mejor) { mejor = s; f = e; } } if (!f) return;
     const resto = vivos.filter((e) => e !== f), papeles = new Map([[f, 'flanco']]); let atras = null;
     if (vivos.length >= 4) { for (const e of resto) if (!atras || e.pos.distanceToSquared(new V(c.x, 0, c.z)) > atras.pos.distanceToSquared(new V(c.x, 0, c.z))) atras = e; papeles.set(atras, 'retaguardia'); }
     const apoyo = resto.filter((e) => e !== atras); for (const e of apoyo) papeles.set(e, 'fuego');
@@ -86,7 +86,7 @@ export class Escuadra {
 
   /** Avance por saltos: se mueve uno y solo si otro está tirando o vigilando. */
   salta(vivos, c, edad) {
-    if (this.t < this.tSalto || edad > 9 || vivos.length < 2) return; this.tSalto = this.t + 1; const quien = vivos.filter((e) => e.fase === 'oculto' && e.miedo < 0.35 && !e.ve && e.balas > 10).sort((a, b) => b.pos.distanceToSquared(new V(c.x, 0, c.z)) - a.pos.distanceToSquared(new V(c.x, 0, c.z)))[0];
+    if (this.t < this.tSalto || edad > 9 || vivos.length < 2) return; this.tSalto = this.t + 1; const quien = vivos.filter((e) => e.fase === 'oculto' && e.miedo < 0.35 && !e.ve && e.carga > 10).sort((a, b) => b.pos.distanceToSquared(new V(c.x, 0, c.z)) - a.pos.distanceToSquared(new V(c.x, 0, c.z)))[0];
     if (!quien || !vivos.some((e) => e !== quien && e.fase === 'asoma')) return; const d = Math.hypot(quien.pos.x - c.x, quien.pos.z - c.z); if (d < 15) return;
     const k = Math.min(1, 9 / d), q = this.tac.cobertura({ de: { x: quien.pos.x + (c.x - quien.pos.x) * k, z: quien.pos.z + (c.z - quien.pos.z) * k }, amenaza: c, radio: 9, ideal: Math.max(13, d - 10), otros: vivos.filter((e) => e !== quien).map((e) => e.cob || e.pos) });
     if (q && Math.hypot(q.x - c.x, q.z - c.z) < d - 3 && quien.ve_a(q, c)) { this.tSalto = this.t + az(4, 7); this.voz(quien, 'avanza'); }

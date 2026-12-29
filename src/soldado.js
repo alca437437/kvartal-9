@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { modelos } from './carga.js';
+import { AGARRE, pistola } from './pistolero.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4, Y = new V(0, 1, 0);
 const PAR = { hips: 'Hips', spine001: 'Spine', spine002: 'Spine1', spine003: 'Spine2', neck: 'Neck', head: 'Head',
@@ -69,12 +70,16 @@ const a1 = new V(), a2 = new V(), a3 = new V(), a4 = new V(), q1 = new Q(), q2 =
 const giraMundo = (h, q) => { h.parent.matrixWorld.decompose(a4, q3, a3); h.quaternion.copy(q3.invert()).multiply(q); h.updateMatrixWorld(true); };
 
 export class Cuerpo {
-  constructor(n) {
+  constructor(n, arma = 'fusil') {
     const b = prepara(); this.b = b; this.raiz = clone(modelos.soldado.scene); this.h = huesosDe(this.raiz); this.arma = this.raiz.getObjectByName('Arma'); this.cargador = this.raiz.getObjectByName('Cargador');
     this.raiz.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.material = tinta(o.material, n); } if (o.name === 'Soldado') this.malla = o; });
     for (const k in b.locales) this.h[k].quaternion.copy(b.locales[k]);
     this.mx = new THREE.AnimationMixer(this.raiz); this.ac = {}; this.peso = {};
     for (const k in b.clips) { if (k === 'muere') continue; const a = this.mx.clipAction(b.clips[k]); a.play(); a.setEffectiveWeight(k === 'quieto' ? 1 : 0); this.peso[k] = +(k === 'quieto'); this.ac[k] = a; }
+    this.manoD = b.manoD; this.manoI = b.manoI; this.pp = PUNTOS.fusil;
+    if (arma === 'pistola') { // guarda el fusil y saca la pistola: otras manos, otros dedos y otra forma de apuntar
+      this.raiz.getObjectByName('Fusil').visible = false; this.gl = pistola(); this.gl.g.scale.setScalar(1 / b.escArma); this.arma.add(this.gl.g); this.pp = PUNTOS.pistola; const m = (o) => new M4().compose(new V(...o.p), new Q(...o.q), U); this.manoD = m(AGARRE.D); this.manoI = m(AGARRE.I); for (const k in AGARRE.dedos) this.h[k]?.quaternion.fromArray(AGARRE.dedos[k]);
+    }
     this.apunta = 0; this.recargando = 0; this.retroceso = 0; this.golpe = 0; this.golpeLado = 0; this.golpeDel = 1; this.golpeF = 1; this.asoma = 0; this.gArma = new M4(); this.visible = true;
   }
 
@@ -90,13 +95,14 @@ export class Cuerpo {
     // al apuntar la espalda se endereza, algo echada adelante; andando sin apuntar conserva el balanceo del clip
     let i = 0; for (const n of ['Spine', 'Spine1', 'Spine2']) { i++; const q = h[n].getWorldQuaternion(new Q()).premultiply(qe); qp.setFromAxisAngle(der, (P.alza * 0.6 - 0.16) * (i / 3) + g * (i / 3)).multiply(qg).premultiply(q2.setFromAxisAngle(del, P.ladea * 0.38 * (i / 3))).multiply(this.b.recta[n]); giraMundo(h[n], q.slerp(qp, 0.3 + 0.55 * ap)); }
     // cabeza: mira a donde mira, y se arrima a la culata al apuntar
-    const yc = P.giro + (P.mira || 0), qc = new Q().setFromAxisAngle(del.set(Math.sin(P.giro), 0, Math.cos(P.giro)), 0.2 * ap + P.ladea * 0.2).multiply(q1.setFromAxisAngle(a3.set(-Math.cos(yc), 0, Math.sin(yc)), P.alza - 0.06)).multiply(q2.setFromAxisAngle(Y, yc)).multiply(this.b.recta.Head); giraMundo(h.Head, h.Head.getWorldQuaternion(new Q()).slerp(qc, 0.85));
+    const yc = P.giro + (P.mira || 0), qc = new Q().setFromAxisAngle(del.set(Math.sin(P.giro), 0, Math.cos(P.giro)), (this.gl ? 0 : 0.2 * ap) + P.ladea * 0.2).multiply(q1.setFromAxisAngle(a3.set(-Math.cos(yc), 0, Math.sin(yc)), P.alza - 0.06)).multiply(q2.setFromAxisAngle(Y, yc)).multiply(this.b.recta.Head); giraMundo(h.Head, h.Head.getWorldQuaternion(new Q()).slerp(qc, 0.85));
     for (const l of ['Left', 'Right']) for (const n of ['Shoulder', 'Arm', 'ForeArm']) h[l + n].quaternion.copy(L[l + n]);
-    h.Spine2.updateMatrixWorld(true); this.colocaArma(P, true, ap); this.brazo('Right', this.b.manoD, null); this.brazo('Left', this.b.manoI, this.recargando);
+    h.Spine2.updateMatrixWorld(true); this.gir = P.giro; this.colocaArma(P, true, ap); this.brazo('Right', this.manoD, null); this.brazo('Left', this.manoI, this.recargando);
   }
 
   /** Dónde está el fusil: del pecho (en guardia) al hombro (apuntando). */
   colocaArma(P, bien, ap = 0) {
+    if (this.gl) return this.colocaPistola(P, ap);
     const h = this.h, sp = h.Spine2.matrixWorld; sp.decompose(a1, q1, a3); m1.compose(a1, q1, U).multiply(this.b.pecho); const p0 = new V(), qq0 = new Q(), s = new V(); m1.decompose(p0, qq0, s);
     if (bien && ap > 0.01) {
       const A = P.giro, c = Math.cos(P.alza), dir = new V(Math.sin(A) * c, Math.sin(P.alza), Math.cos(A) * c), der = new V(-Math.cos(A), 0, Math.sin(A)), arr = new V().crossVectors(der, dir).normalize();
@@ -106,12 +112,34 @@ export class Cuerpo {
     }
     this.gArma.compose(p0, qq0, U); this.ponArma(this.gArma);
   }
+  /** La pistola, con las dos manos: recogida ante el pecho y mirando al suelo, o los brazos al frente con las miras a la altura del ojo. */
+  colocaPistola(P, ap) {
+    const h = this.h, e = ap * ap * (3 - 2 * ap), rec = this.recargando, r = rec > 0 ? Math.sin(Math.min(1, rec * 1.05) * Math.PI) ** 0.6 : 0, A = P.giro, cab = P.alza * e - GUARDIA.baja * (1 - e) + r * 0.32, c = Math.cos(cab), dir = new V(Math.sin(A) * c, Math.sin(cab), Math.cos(A) * c), der = new V(-Math.cos(A), 0, Math.sin(A)), arr = new V().crossVectors(der, dir).normalize();
+    const H = h.RightArm.getWorldPosition(new V()).add(h.LeftArm.getWorldPosition(new V())).multiplyScalar(0.5), del = new V(Math.sin(A), 0, Math.cos(A)), baja = H.clone().addScaledVector(del, GUARDIA.del); baja.y += GUARDIA.arr;
+    const ojo = h.Head.getWorldPosition(new V()).addScaledVector(del, OJO.del); ojo.y += OJO.arr; const alta = ojo.addScaledVector(dir, OJO.brazos - this.retroceso * 0.022 - r * 0.13).addScaledVector(arr, -MIRAS - r * 0.1); this.retroceso = Math.max(0, this.retroceso - 0.16); const p = baja.lerp(alta, e);
+    const q = new Q().setFromRotationMatrix(new M4().makeBasis(der, arr, dir.clone().negate())); if (this.retroceso) q.multiply(q2.setFromAxisAngle(a4.set(1, 0, 0), this.retroceso * 0.07)); if (r) q.multiply(q2.setFromAxisAngle(a4.set(0, 0, 1), -0.3 * r)); // al recargar la acerca y enseña el pozo a la otra mano
+    { // tiene los brazos que tiene: si una mano no llega, la pistola se acerca por la línea de tiro hasta que lleguen las dos
+      const l = (this.alcance ??= (h.RightArm.getWorldPosition(new V()).distanceTo(h.RightForeArm.getWorldPosition(new V())) + h.RightForeArm.getWorldPosition(new V()).distanceTo(h.RightHand.getWorldPosition(new V()))) * 0.965); let t = 0;
+      for (const [n, m] of [['RightArm', this.manoD], ['LeftArm', rec > 0 ? null : this.manoI]]) { if (!m) continue; const w = new V().setFromMatrixPosition(m).applyQuaternion(q).add(p).sub(h[n].getWorldPosition(new V())), b = w.dot(dir), c = w.lengthSq() - l * l; if (c > 0) t = Math.max(t, b - Math.sqrt(Math.max(0, b * b - c))); }
+      p.addScaledVector(dir, -t);
+    }
+    { // los dedos de la izquierda: se cierran sobre el cargador mientras lo lleva y vuelven a su sitio al abrazar la otra mano
+      const k = THREE.MathUtils.smoothstep, x = rec > 0 ? k(rec, 0.22, 0.29) * (1 - k(rec, 0.74, 0.86)) : 0; if (x || this.puno) for (const n in PUNO) for (let i = 1; i < 4; i++) { const o = 'LeftHand' + n + i; this.h[o].quaternion.fromArray(AGARRE.dedos[o]).multiply(q2.setFromAxisAngle(a4.set(1, 0, 0), PUNO[n][i - 1] * x)); } this.puno = x;
+    }
+    this.gArma.compose(p, q, U); this.ponArma(this.gArma); const g = this.gl; g.corredera.position.z = Math.max(0, this.retroceso - 0.35) * 0.055;
+    // el cargador gastado sale por su pozo y cae a plomo hasta el suelo; el nuevo lo sube la mano izquierda (brazo)
+    const s = rec > 0 && rec < METE[1] ? 4.9 * (Math.max(0, rec - SUELTA) * 2.1) ** 2 : 0, v = Math.min(s, 0.13); g.cargador.visible = s < p.y - P.y - 0.04 && !(rec > METE[0] && rec < METE[1]); g.cargador.position.set(0, POZO9[0] * v, POZO9[1] * v); if (s > v) g.cargador.position.add(new V(0, v - s, 0).applyQuaternion(q.clone().invert())); g.nuevo.visible = false;
+  }
   ponArma(G) { this.arma.parent.updateWorldMatrix(true, false); m1.copy(this.arma.parent.matrixWorld).invert().multiply(new M4().copy(G).scale(a4.setScalar(this.b.escArma))); m1.decompose(this.arma.position, this.arma.quaternion, this.arma.scale); this.arma.updateMatrixWorld(true); }
 
   /** Dos huesos: lleva la muñeca a su sitio del fusil con el codo hacia abajo y afuera. */
   brazo(l, rel, rec) {
     const h = this.h, G = m1.copy(this.gArma).multiply(rel), T = new V(), qm = new Q(); G.decompose(T, qm, a3);
-    if (rec > 0) { /* la mano izquierda baja del guardamanos al cargador, lo cambia y vuelve */ const x = Math.sin(Math.min(1, rec * 1.15) * Math.PI), c = new V(...POZO).applyMatrix4(this.gArma); T.lerp(c, Math.min(1, x * 1.8)); }
+    if (rec > 0 && this.gl) { /* suelta, va al cinturón a por otro cargador, lo sube cogido con toda la mano y lo mete por debajo */
+      const k = THREE.MathUtils.smoothstep, t0 = T.clone(), g = P9.set(Math.sin(this.gir), 0, Math.cos(this.gir)), hom = h.LeftArm.getWorldPosition(new V()), cin = h.Hips.getWorldPosition(new V()).addScaledVector(g, 0.14).addScaledVector(a4.set(g.z, 0, -g.x), 0.17), u = 0.15 * (1 - k(rec, METE[0], METE[1])), x = this.manoI.elements, pz = new V(x[12] + COGE[0], x[13] + COGE[1] + POZO9[0] * u, x[14] + COGE[2] + POZO9[1] * u).applyMatrix4(this.gArma);
+      T.lerp(cin, k(rec, 0.03, 0.24)).lerp(pz, k(rec, 0.32, METE[0])).lerp(t0, k(rec, 0.74, 0.95)); T.sub(hom).clampLength(0, this.alcance).add(hom);
+      if (rec > 0.28 && rec < METE[1]) { this.gl.nuevo.visible = true; this.gl.nuevo.position.copy(T).applyMatrix4(new M4().copy(this.gArma).invert()).sub(a4.set(x[12] + COGE[0], x[13] + COGE[1], x[14] + COGE[2])); }
+    } else if (rec > 0) { /* la mano izquierda baja del guardamanos al cargador, lo cambia y vuelve */ const x = Math.sin(Math.min(1, rec * 1.15) * Math.PI), c = new V(...POZO).applyMatrix4(this.gArma); T.lerp(c, Math.min(1, x * 1.8)); }
     const s = h[l + 'Arm'].getWorldPosition(new V()), e = h[l + 'ForeArm'].getWorldPosition(new V()), w = h[l + 'Hand'].getWorldPosition(new V()), A = s.distanceTo(e), B = e.distanceTo(w), d = new V().subVectors(T, s), D = Math.min(d.length(), (A + B) * 0.995); d.normalize();
     const polo = new V().copy(Y).multiplyScalar(-1).addScaledVector(new V().subVectors(s, h[(l === 'Left' ? 'Right' : 'Left') + 'Arm'].getWorldPosition(new V())).normalize(), l === 'Left' ? 0.25 : 0.7); polo.addScaledVector(d, -polo.dot(d)).normalize();
     const x = (A * A - B * B + D * D) / (2 * D), y = Math.sqrt(Math.max(0, A * A - x * x)), codo = s.clone().addScaledVector(d, x).addScaledVector(polo, y);
@@ -126,12 +154,12 @@ export class Cuerpo {
     const lente = new THREE.Mesh(new THREE.CircleGeometry(0.024, 18), new THREE.MeshStandardMaterial({ color: 0x2a3550, roughness: 0.05, metalness: 0.9 })); lente.position.z = 0.001; g.add(lente); for (const z of [-0.14, -0.26]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.045, 0.02), n); m.position.set(0, -0.03, z); g.add(m); }
     const q = new Q().setFromAxisAngle(new V(1, 0, 0), -TUMBADO), arr = new V(0, 1, 0).applyQuaternion(q), dir = new V(0, 0, 1).applyQuaternion(q), k = 1 / this.b.escArma; g.position.set(...BOCA).addScaledVector(dir, -0.36).addScaledVector(arr, 0.085).multiplyScalar(k); g.quaternion.copy(q); g.scale.setScalar(k); this.arma.add(g); return (this.visor = g);
   }
-  boca(v = new V()) { return v.set(...BOCA).applyMatrix4(this.gArma); }
+  boca(v = new V()) { return v.set(...this.pp.boca).applyMatrix4(this.gArma); }
   tira() { this.retroceso = 1; }
   /** Le entra una bala que iba hacia `d`: el tronco se dobla en esa dirección. */
   recibe(d, fuerza = 1) { this.golpe = 1; this.golpeF = Math.min(1.7, fuerza); const G = this.raiz.rotation.y; if (!d) { this.golpeDel = 1; this.golpeLado = Math.random() < 0.5 ? -0.6 : 0.6; return; } this.golpeDel = -(d.x * Math.sin(G) + d.z * Math.cos(G)); this.golpeLado = -d.x * Math.cos(G) + d.z * Math.sin(G) + (Math.random() - 0.5) * 0.5; }
   mueve(x, z) { if (!this.base) return; this.base.p.x += x; this.base.p.z += z; }
-  muere() { this.mx.stopAllAction(); const a = this.mx.clipAction(this.b.clips.muere); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.reset().setEffectiveWeight(1).play(); this.rel = this.h.RightHand.matrixWorld.clone(); const [q, p] = giroDe(this.rel); this.rel = new M4().compose(p, q, U).invert().multiply(this.gArma); }
+  muere() { if (this.gl) { this.gl.cargador.visible = true; this.gl.cargador.position.set(0, 0, 0); this.gl.nuevo.visible = false; this.gl.corredera.position.z = 0; } this.mx.stopAllAction(); const a = this.mx.clipAction(this.b.clips.muere); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.reset().setEffectiveWeight(1).play(); this.rel = this.h.RightHand.matrixWorld.clone(); const [q, p] = giroDe(this.rel); this.rel = new M4().compose(p, q, U).invert().multiply(this.gArma); }
   /** Cae, se queda apoyado en el suelo (la animación lo hundía unos centímetros) y el fusil se le va de la mano y acaba tumbado a su lado. */
   tickMuerto(dt, piso = null) { // piso(x, z) = altura del suelo ahí: sobre un bordillo o unos escalones el cuerpo se inclina con ellos, en vez de hundirse
     const R = this.raiz, h = this.h; this.base ??= { p: R.position.clone(), q: R.quaternion.clone(), t: 0 }; const B = this.base; B.t += dt; R.position.copy(B.p); R.quaternion.copy(B.q); this.mx.update(dt); R.updateMatrixWorld(true);
@@ -140,8 +168,8 @@ export class Cuerpo {
     if (!B.cae) {
       const [q, p] = giroDe(h.RightHand.matrixWorld); this.gArma.compose(p, q, U).multiply(this.rel);
       if (w > 0.9 || B.t > 2.2) { // de lado: su eje x mira al cielo y el cañón queda en horizontal
-        const p0 = new V(), q0 = new Q(), e = new V(); this.gArma.decompose(p0, q0, e); const f = new V(...LARGO).applyQuaternion(q0); f.y = 0; if (f.lengthSq() < 0.05) f.copy(l); f.normalize(); const x = new V(0, 1, 0), z = new M4().makeBasis(x, f, new V().crossVectors(x, f)), loc = new M4().makeBasis(new V(1, 0, 0), new V(...LARGO).normalize(), new V().crossVectors(new V(1, 0, 0), new V(...LARGO).normalize()));
-        const lado = p.clone().sub(c); lado.addScaledVector(l, -lado.dot(l)).setY(0).normalize(); const p1 = p.clone().addScaledVector(lado, 0.3); p1.y = (piso ? piso(p1.x, p1.z) : B.p.y) + 0.035; B.cae = { t: 0, p0, q0, p1, q1: new Q().setFromRotationMatrix(z.multiply(loc.invert())) };
+        const p0 = new V(), q0 = new Q(), e = new V(); this.gArma.decompose(p0, q0, e); const f = new V(...this.pp.largo).applyQuaternion(q0); f.y = 0; if (f.lengthSq() < 0.05) f.copy(l); f.normalize(); const x = new V(0, 1, 0), z = new M4().makeBasis(x, f, new V().crossVectors(x, f)), loc = new M4().makeBasis(new V(1, 0, 0), new V(...this.pp.largo).normalize(), new V().crossVectors(new V(1, 0, 0), new V(...this.pp.largo).normalize()));
+        const lado = p.clone().sub(c); lado.addScaledVector(l, -lado.dot(l)).setY(0).normalize(); const p1 = p.clone().addScaledVector(lado, 0.3); p1.y = (piso ? piso(p1.x, p1.z) : B.p.y) + this.pp.alto; B.cae = { t: 0, p0, q0, p1, q1: new Q().setFromRotationMatrix(z.multiply(loc.invert())) };
       }
     } else { const k = B.cae; k.t = Math.min(1, k.t + dt / 0.38); const a = k.t; this.gArma.compose(new V(THREE.MathUtils.lerp(k.p0.x, k.p1.x, a), THREE.MathUtils.lerp(k.p0.y, k.p1.y, a * a), THREE.MathUtils.lerp(k.p0.z, k.p1.z, a)), new Q().slerpQuaternions(k.q0, k.q1, a), U); }
     this.ponArma(this.gArma);
@@ -150,3 +178,9 @@ export class Cuerpo {
 // Puntos del fusil en su propio espacio, en metros: el modelo lo trae inclinado 21° (medido en pruebas/soldado.js)
 const TUMBADO = 0.372, LARGO = [0, 0.363, 0.932], CULATA = [0, -0.05, -0.255], BOCA = [0, 0.244, 0.396], POZO = [0.03, 0.07, 0.2];
 export const HOMBRO = { der: -0.085, del: 0.09, arr: 0.085 };
+// La pistola tiene su propio espacio: cañón hacia -z, arriba +y, en metros
+const PUNTOS = { fusil: { boca: BOCA, largo: LARGO, alto: 0.035 }, pistola: { boca: [0, 0.048, -0.148], largo: [0, 0, -1], alto: 0.017 } };
+const PUNO = { Thumb: [0, 0.35, 0.45], Index: [0.3, 0.75, 0.6], Middle: [0.25, 0.8, 0.6], Ring: [0.15, 0.7, 0.5], Pinky: [0.2, 0.85, 0.6] }; // cuánto se dobla de más cada falange al coger el cargador
+const P9 = new V(), SUELTA = 0.08, METE = [0.5, 0.66], COGE = [0.026, -0.05, 0.034]; // recarga, en tanto por uno: cuándo cae el gastado y entre qué momentos entra el nuevo; y dónde lo coge la mano, respecto a cómo abraza la empuñadura
+const POZO9 = [-0.95, 0.3126], MIRAS = 0.0643; // hacia dónde sale el cargador (y, z) y altura de las miras
+export const OJO = { del: 0.1, arr: 0.1, brazos: 0.4 }, GUARDIA = { del: 0.27, arr: -0.2, baja: 0.85 };

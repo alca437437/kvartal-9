@@ -11,7 +11,13 @@ import * as S from './sonido.js';
 const V = THREE.Vector3, lerp = THREE.MathUtils.lerp, az = (a, b) => a + Math.random() * (b - a), dif = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ZONAS = [['cabeza', 'Head', null, 0.135, 0.1], ['torax', 'Spine1', 'Neck', 0.19], ['abdomen', 'Hips', 'Spine1', 0.175], ['brazoI', 'LeftArm', 'LeftHand', 0.075], ['brazoD', 'RightArm', 'RightHand', 0.075], ['piernaI', 'LeftUpLeg', 'LeftFoot', 0.1], ['piernaD', 'RightUpLeg', 'RightFoot', 0.1]];
 const MULT = { cabeza: 1, torax: 1, abdomen: 0.8, brazoI: 0.45, brazoD: 0.45, piernaI: 0.5, piernaD: 0.5 };
-export const CARGADOR = 30;
+/** Lo que llevan. cap = balas; recarga = segundos; entre = segundos entre tiros de una ráfaga; rafaga = [mínimo, variación] de cerca, a media distancia, de lejos y a ciegas; desvio = por cuánto se multiplica el del nivel; dano = [de, a, mínimo]; pierde = [m a partir de los que afloja, lo que pierde por metro]. */
+export const LLEVA = {
+  fusil: { cap: 30, recarga: 2.6, entre: [0.1, 0.1], rafaga: [[3, 4], [2, 2], [1, 2], [3, 4]], desvio: 1, dano: [25, 35, 8], pierde: [40, 0.12], fogonazo: 0.6 },
+  pistola: { pistola: true, cap: 17, recarga: 2.1, entre: [0.19, 0.3], rafaga: [[2, 3], [1, 2], [1, 1], [2, 2]], desvio: 1.6, dano: [19, 26, 8], pierde: [15, 0.25], fogonazo: 0.4 },
+};
+/** A un francotirador, que es un bulto en una ventana, se le da más fácil cuanto más lejos está: por cuánto se agranda la zona de impacto, de cerca y desde los 70 m. */
+export const BLANCO = [1.35, 2.3];
 /** Dificultad. vista = metros; detecta = rapidez con que se dan cuenta; punteria y brusca = desvío del arma ya asentada y recién encarada, en radianes; asienta = segundos hasta apuntar bien; reaccion = segundos hasta el primer tiro;
  *  movil = desvío de más por cada m/s que lleves; temple = cuánto los asusta el fuego; pausa = descanso entre ráfagas; aviso = lo que tarda en correrse la voz; granadas = por cabeza, y otras tantas cegadoras; asoman = cuántos a la vez. */
 export const NIVELES = {
@@ -21,10 +27,11 @@ export const NIVELES = {
 export const NIVEL = { ...NIVELES.maximo };
 
 export class Enemigo {
-  constructor(escena, mapa, x, z, n, esc, vida = 100) {
-    Object.assign(this, { escena, mapa, n, esc, tac: esc.tac, pos: new V(x, 0, z), giro: Math.random() * 6, vida, cabeza: 30, muerto: false, camino: [], visto: 0, ve: false, veCuerpo: false, veCabeza: false, sabe: null, balas: CARGADOR, granadas: NIVEL.granadas, cegadoras: NIVEL.granadas, ciego: 0,
+  constructor(escena, mapa, x, z, n, esc, vida = 100, { arma = 'fusil', atento = 1, reflejos = 1 } = {}) {
+    this.trae = LLEVA[arma]; this.atento = atento; this.reflejos = reflejos;
+    Object.assign(this, { escena, mapa, n, esc, tac: esc.tac, pos: new V(x, 0, z), giro: Math.random() * 6, vida, cabeza: 30, muerto: false, camino: [], visto: 0, ve: false, veCuerpo: false, veCabeza: false, sabe: null, balas: this.trae.cap, granadas: NIVEL.granadas, cegadoras: NIVEL.granadas, ciego: 0,
       miedo: 0, audacia: az(0, 1.2), asentado: 0, tDisp: 0.5, rafaga: 0, recarga: 0, tPensar: Math.random() * 0.12, vel: 0, mx_: 0, mz_: 0, dist: 0, atasco: 0, atascos: 0, pierna: false, fase: 'libre', tFase: 0, cob: null, tCob: 0, alt: 1.62, baja: false, piernas: 0, ladea: 0, alza: 0, espera: az(0, 3), prisa: -9, tramo: -1, api: null });
-    this.cu = new Cuerpo(n); this.raiz = this.cu.raiz; this.huesos = this.cu.h; escena.add(this.raiz); esc.miembros.push(this); this.pos.y = mapa.mundo.suelo(x, z, 0.5); this.colocar();
+    this.cu = new Cuerpo(n, arma); this.raiz = this.cu.raiz; this.huesos = this.cu.h; escena.add(this.raiz); esc.miembros.push(this); this.pos.y = mapa.mundo.suelo(x, z, 0.5); this.colocar();
   }
   get estado() { return this.fase === 'libre' && !this.sabe ? (this.esc.estado === 'combate' ? 'busca' : this.esc.estado) : this.sabe && this.esc.t - this.sabe.t < 6 && this.sabe.seguro ? 'combate' : this.esc.estado; }
 
@@ -33,13 +40,15 @@ export class Enemigo {
   postura(marcha, ritmo, ap) { return { x: this.pos.x, y: this.pos.y, z: this.pos.z, giro: this.giro, piernas: this.piernas, alza: this.alza, ladea: this.ladea, mira: this.miraCabeza || 0, marcha, ritmo, ap, detalle: this.detalle !== false }; }
   ojo(v = new V()) { return v.set(this.pos.x, this.pos.y + this.alt, this.pos.z); }
   boca() { return this.cu.boca(); }
+  /** Lo que le queda en el cargador, contado como si fuese de 30: así las decisiones valen para cualquier arma. */
+  get carga() { return (this.balas / this.trae.cap) * 30; }
 
   /** Choque de una bala con las cápsulas del cuerpo. */
   rayo(o, d, max) {
     if (this.muerto) return null;
     const cx = this.pos.x - o.x, cz = this.pos.z - o.z, pr = cx * d.x + cz * d.z, h = Math.hypot(d.x, d.z) || 1;
     if (Math.abs(cx * d.z - cz * d.x) / h > 1.1 || pr < -1) return null;
-    let mejor = null; const a = new V(), b = new V(), u = new V(), w = new V();
+    let mejor = null; const a = new V(), b = new V(), u = new V(), w = new V(), mas = this.tirador ? lerp(...BLANCO, THREE.MathUtils.smoothstep(Math.hypot(cx, cz), 8, 70)) : 1;
     for (const [zona, h1, h2, r, sube] of ZONAS) {
       this.huesos[h1].getWorldPosition(a); if (h2) this.huesos[h2].getWorldPosition(b); else { a.y += sube; b.copy(a); b.y += 0.02; }
       u.subVectors(b, a); w.subVectors(o, a);
@@ -47,7 +56,7 @@ export class Enemigo {
       let s = den > 1e-8 ? (E - B * D) / den : 0; s = Math.max(0, Math.min(1, s));
       const t = B * s - D; if (t < 0 || t > max) continue;
       const px = o.x + d.x * t - (a.x + u.x * s), py = o.y + d.y * t - (a.y + u.y * s), pz = o.z + d.z * t - (a.z + u.z * s), d2 = px * px + py * py + pz * pz;
-      if (d2 < r * r) { const t2 = t - Math.sqrt(r * r - d2); if (!mejor || t2 < mejor.t) mejor = { t: t2, zona }; }
+      if (d2 < r * r * mas * mas) { const t2 = t - Math.sqrt(Math.max(0, r * r - d2)); /* lo que se agranda no asoma por delante: si no, se le daría a través del pretil */ const q = mas > 1 ? d2 / (r * r) : t2; if (!mejor || q < mejor.q) mejor = { t: t2, zona, q }; } // con la zona agrandada cuenta la parte del cuerpo más cercana a la bala: un tiro a la cabeza sigue siendo a la cabeza
     }
     return mejor;
   }
@@ -96,8 +105,8 @@ export class Enemigo {
       if (!jug.salud.muerto && d < (this.vista || NIVEL.vista) && (!this.puesto || alcanza(this, jug)) && (ang < (comb ? 1.35 : 1.13) || d < 2.2)) { this.veCabeza = this.mapa.mundo.libre(ojo, jug.ojo); this.veCuerpo = this.mapa.mundo.libre(ojo, { x: jug.pos.x, y: jug.pos.y + jug.alto * 0.62, z: jug.pos.z }); this.ve = this.veCabeza || this.veCuerpo; this.borde = ang > 0.8; }
     }
     // cuesta más verlo lejos, agachado, quieto o por el rabillo del ojo
-    if (this.ve) this.visto = Math.min(1, this.visto + (dt * NIVEL.detecta * (comb ? 2.6 : this.esc.estado === 'busca' ? 1.6 : 1) * (jug.alto < 1.3 ? 0.6 : 1) * (jug.vel > 2.5 ? 1.5 : jug.vel < 0.3 ? 0.75 : 1) * (this.borde ? 0.55 : 1) * (this.veCuerpo ? 1 : 0.6)) / (0.25 + d / 32)); else this.visto = Math.max(0, this.visto - dt * 0.4);
-    if (this.ve && this.visto >= 1) { if (!this.sabe || this.esc.t - this.sabe.t > 2.5) this.tDisp = Math.max(this.tDisp, az(...NIVEL.reaccion)); this.esc.informa(this, jug.pos.x, jug.pos.z, true, 0, jug.pos.y); this.asentado = Math.min(1, this.asentado + dt / NIVEL.asienta); } else this.asentado = Math.max(0, this.asentado - dt * 1.4);
+    if (this.ve) this.visto = Math.min(1, this.visto + (dt * NIVEL.detecta * this.atento * (comb ? 2.6 : this.esc.estado === 'busca' ? 1.6 : 1) * (jug.alto < 1.3 ? 0.6 : 1) * (jug.vel > 2.5 ? 1.5 : jug.vel < 0.3 ? 0.75 : 1) * (this.borde ? 0.55 : 1) * (this.veCuerpo ? 1 : 0.6)) / (0.25 + d / 32)); else this.visto = Math.max(0, this.visto - dt * 0.4);
+    if (this.ve && this.visto >= 1) { if (!this.sabe || this.esc.t - this.sabe.t > 2.5) this.tDisp = Math.max(this.tDisp, az(...NIVEL.reaccion) * this.reflejos); this.esc.informa(this, jug.pos.x, jug.pos.z, true, 0, jug.pos.y); this.asentado = Math.min(1, this.asentado + dt / NIVEL.asienta); } else this.asentado = Math.max(0, this.asentado - dt * 1.4);
   }
 
   tick(dt, jug, api) {
@@ -105,7 +114,7 @@ export class Enemigo {
     if ((this.ciego -= dt) > 0) { this.ve = this.veCuerpo = this.veCabeza = false; this.tDisp = Math.max(this.tDisp, 0.3); this.miedo = 1; } else this.percibe(dt, jug); this.miedo = Math.max(0, this.miedo - dt * 0.2); this.recarga -= dt; this.tDisp -= dt; const c = this.conoce(), O = { dir: null, v: 0, mira: null, ap: 0, baja: false, ladea: 0, cabeza: 0, alza: null };
     this.aqui = this.tac.edif.donde(this.pos);
     if (this.puesto) apostado(this, dt, jug, c, O); else if (this.esc.asalto) this.asalta(dt, jug, c, O); else if (this.aqui) this.sale(jug, c, O);
-    else if (c && (this.esc.estado === 'combate' || (this.sabe?.seguro && c.edad < 3))) this.combate(dt, jug, c, O); else { if (this.fase !== 'libre' && this.esc.estado === 'patrulla') { this.fase = 'libre'; this.cob = null; } this.esc.estado === 'busca' ? this.busca(dt, O) : this.patrulla(dt, O); if (this.balas < CARGADOR * 0.6 && this.recarga <= 0) this.recargar(); }
+    else if (c && (this.esc.estado === 'combate' || (this.sabe?.seguro && c.edad < 3))) this.combate(dt, jug, c, O); else { if (this.fase !== 'libre' && this.esc.estado === 'patrulla') { this.fase = 'libre'; this.cob = null; } this.esc.estado === 'busca' ? this.busca(dt, O) : this.patrulla(dt, O); if (this.carga < 18 && this.recarga <= 0) this.recargar(); }
     if (this.miraA && (this.miraA.t -= dt) > 0) { if (this.esc.estado !== 'combate') O.mira = this.miraA.a; } else this.miraA = null;
     if (this.habla && this.esc.estado === 'patrulla') O.cabeza = THREE.MathUtils.clamp(dif(Math.atan2(this.habla.a.pos.x - this.pos.x, this.habla.a.pos.z - this.pos.z) - this.giro), -1.1, 1.1); // le echa un ojo a quien le habla
     this.mueve(dt, O, api);
@@ -130,7 +139,7 @@ export class Enemigo {
     }
     if (this.fase === 'oculto') {
       const q = this.cob; if (!q) { O.baja = true; return; } this.haciaPunto(O, q, 1.8); O.baja = !(this.tac.alto[q.k] && this.miedo < 0.5) || this.recarga > 0; O.ap = this.recarga > 0 ? 1 : 0.35;
-      if (this.balas < 10 && this.recarga <= 0) { this.recargar(); return; }
+      if (this.carga < 10 && this.recarga <= 0) { this.recargar(); return; }
       if (viendo && this.recarga <= 0 && this.balas > 0) { O.ap = 1; if (dT < 28) { this.fase = 'asoma'; this.asomoYa = { x: this.pos.x, z: this.pos.z }; this.tFase = az(1.2, 2.4); } return; } // lo ve sin asomarse: contesta
       const listo = this.tFase <= 0 || esc.t - esc.oportunidad < 1.5 || this.prisa > esc.t; if (listo && this.recarga <= 0 && this.miedo < 0.8 && rol !== 'retaguardia' && q.asomo && (c.edad < 8 || esc.suprime(this)) && esc.puedeAsomar(this)) { this.fase = 'asoma'; this.asomoYa = q.asomo; this.tFase = esc.suprime(this) ? az(2.8, 4.2) : az(1.7, 3.2); this.rafaga = 0; this.tDisp = Math.max(this.tDisp, 0.15); }
       if (rol === 'retaguardia') { O.mira = hacia + Math.PI + Math.sin(esc.t * 0.5 + this.n) * 0.9; if (viendo) this.fase = 'asoma'; }
@@ -139,7 +148,7 @@ export class Enemigo {
     if (this.fase === 'asoma') {
       const q = this.asomoYa || this.pos; this.haciaPunto(O, q, 2.2); O.ladea = q.s ? -q.s * 0.5 : 0; O.baja = false; const sup = esc.suprime(this);
       if (viendo) { this.dispara(jug, c, dT, true); if (this.tFase < 0.6 && this.miedo < 0.35 && dT > 9) this.tFase = Math.max(this.tFase, 0.4); } else if (sup || c.edad < 2.6) this.dispara(jug, c, dT, false);
-      if (this.miedo > 0.72 || this.balas <= 0 || this.tFase <= 0) { this.fase = 'oculto'; this.tFase = az(0.8, 2) + this.miedo * 2.2; this.asomoYa = null; if (this.balas < 14) this.recargar(); }
+      if (this.miedo > 0.72 || this.balas <= 0 || this.tFase <= 0) { this.fase = 'oculto'; this.tFase = az(0.8, 2) + this.miedo * 2.2; this.asomoYa = null; if (this.carga < 14) this.recargar(); }
       return;
     }
     // sin cobertura a mano: rodilla en tierra y a tirar
@@ -161,11 +170,11 @@ export class Enemigo {
     if (precisa && !this.mapa.mundo.limpio(o, T)) { T.y = jug.ojo.y - 0.02; if (!this.veCabeza || !this.mapa.mundo.limpio(o, T, 0.05)) { this.tDisp = 0.12; this.rafaga = 0; return; } d.copy(T).sub(o).normalize(); } // ve un trozo de ti, pero hay una barandilla, un peldaño o un canto en medio: no tira
     if (this.esc.cruza(this, o, d, l)) { this.tDisp = 0.25; this.rafaga = 0; return; }
     if (!precisa) { const h = this.mapa.mundo.rayo(o, d, l, true); if (h && h.t < l - 2.6) { this.tDisp = 0.5; return; } } // para fijarte tira a lo que te tapa, nunca a un muro o una escalera que esté a medio camino
-    if (this.rafaga <= 0) this.rafaga = precisa ? (dT < 14 ? 3 + Math.floor(Math.random() * 4) : dT < 34 ? 2 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2)) : 3 + Math.floor(Math.random() * 4);
-    const s = precisa ? lerp(NIVEL.brusca, NIVEL.punteria, this.asentado) + Math.min(0.016, jug.vel * NIVEL.movil) + this.vel * NIVEL.movil + this.miedo * 0.016 * NIVEL.temple + (this.pierna ? 0.003 : 0) : 0.028; this.balas--; this.rafaga--; this.tDisp = this.rafaga > 0 ? 0.1 : (precisa ? az(0.45, 0.95) + dT * 0.008 : az(0.6, 1.1)) * NIVEL.pausa; this.asentado = Math.max(0, this.asentado - 0.07 * NIVEL.temple);
+    const A = this.trae; if (this.rafaga <= 0) { const [n, m] = A.rafaga[precisa ? (dT < 14 ? 0 : dT < 34 ? 1 : 2) : 3]; this.rafaga = n + Math.floor(Math.random() * m); }
+    const s = precisa ? lerp(NIVEL.brusca, NIVEL.punteria, this.asentado) * A.desvio + Math.min(0.016, jug.vel * NIVEL.movil) + this.vel * NIVEL.movil + this.miedo * 0.016 * NIVEL.temple + (this.pierna ? 0.003 : 0) : 0.028; this.balas--; this.rafaga--; this.tDisp = this.rafaga > 0 ? az(...A.entre) : (precisa ? az(0.45, 0.95) + dT * 0.008 : az(0.6, 1.1)) * NIVEL.pausa; this.asentado = Math.max(0, this.asentado - 0.07 * NIVEL.temple);
     this.cu.tira(); this.api.disparoEnemigo(this, dT, d, s);
   }
-  recargar() { if (this.recarga > 0 || this.balas >= CARGADOR) return; this.recarga = this.durRec = 2.6; this.balas = CARGADOR; this.rafaga = 0; S.suena('r_reten', { vol: 0.8, pos: this.pos, retraso: 0.5, via: 'leves' }); S.suena('r_asientaf', { vol: 0.8, pos: this.pos, retraso: 1.6, via: 'leves' }); if (this.esc.estado === 'combate') this.esc.voz(this, 'recarga'); }
+  recargar() { if (this.recarga > 0 || this.balas >= this.trae.cap) return; this.recarga = this.durRec = this.trae.recarga; this.balas = this.trae.cap; this.rafaga = 0; S.suena('r_reten', { vol: 0.8, pos: this.pos, retraso: this.trae.pistola ? 0.15 : 0.5, via: 'leves' }); S.suena(this.trae.pistola ? 'r_asienta' : 'r_asientaf', { vol: 0.8, pos: this.pos, retraso: this.durRec * 0.63, via: 'leves' }); if (this.esc.estado === 'combate') this.esc.voz(this, 'recarga'); }
 
   // --- dentro de los edificios ------------------------------------------------------------------------------
   /** Metros de hilo a los que está del portal del asalto; negativo si aún no ha llegado al pie de la escalera. */
@@ -177,7 +186,7 @@ export class Enemigo {
     const esc = this.esc, A = esc.asalto, ed = this.tac.edif, P = ed.l[A.p], k = A.orden.indexOf(this), viendo = this.ve && this.visto >= 1; if (this.recarga <= 0 && this.balas <= 0) this.recargar();
     if (k < 0) { if (this.aqui) return this.sale(jug, c, O); return this.combate(dt, jug, { x: P.frente.x, y: P.frente.y, z: P.frente.z, p: -1, seguro: true, edad: viendo ? 0 : 5 }, O); }
     this.cob = null; this.fase = 'asalto'; O.ap = 1; const s = this.hilo(P), entra = A.fase === 'entra';
-    if (this.balas < 12 && !viendo && this.recarga <= 0 && !(k === 0 && A.cerca)) this.recargar();
+    if (this.carga < 12 && !viendo && this.recarga <= 0 && !(k === 0 && A.cerca)) this.recargar();
     if (viendo) { O.mira = Math.atan2(jug.pos.x - this.pos.x, jug.pos.z - this.pos.z); this.dispara(jug, c, this.dJug, true); }
     if (s < 0) { // por la calle, hasta el pie de la escalera de la entrada
       const resta = -s, para = entra ? 0 : 1.1 + k * 1.2; if (resta > para) { if (!this.camino.length || this.alPortal !== P.i || (this.tRuta = (this.tRuta ?? 0) - dt) <= 0) { this.alPortal = P.i; this.tRuta = 4; this.camino = this.tac.ruta(this.pos, { x: P.pie.x, z: P.pie.z }, P.frente, 2.2); } O.v = viendo ? 2.6 : resta < 5 ? 3.2 : 5; if (O.v > 3.5) O.ap = 0; const m = O.mira; this.sigue(O); if (!this.camino.length) this.haciaPunto(O, P.pie, 2.5); if (viendo) O.mira = m; return; }

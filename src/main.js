@@ -101,10 +101,10 @@ function nuevaIncursion(sigue = false) {
   // cada escuadra sale junta, lejos de ti y de las demás
   const sitios = []; for (const [i, n] of ola.escuadras.entries()) {
     const l = mapa.puestos.filter(([x, z]) => Math.hypot(x - ent.x, z - ent.z) > 70 && sitios.every((s) => Math.hypot(x - s[0], z - s[1]) > (ola.escuadras.length > 2 ? 42 : 60))), lejos = [...mapa.puestos].sort((a, b) => Math.hypot(b[0] - ent.x, b[1] - ent.z) - Math.hypot(a[0] - ent.x, a[1] - ent.z)), [x, z] = l[Math.floor(Math.random() * l.length)] || lejos[i]; sitios.push([x, z]);
-    const q = new Escuadra(i, tac, api); escuadras.push(q); for (let k = 0; k < n; k++) { const c = mapa.rejilla.punto(mapa.rejilla.celda(x + (k % 2) * 1.6, z + k * 1.4)); enemigos.push(new Enemigo(escena, mapa, c.x, c.z, enemigos.length, q, ola.vida)); }
+    const q = new Escuadra(i, tac, api); escuadras.push(q); for (let k = 0; k < n; k++) { const c = mapa.rejilla.punto(mapa.rejilla.celda(x + (k % 2) * 1.6, z + k * 1.4)); enemigos.push(new Enemigo(escena, mapa, c.x, c.z, enemigos.length, q, ola.vida, ola.trae)); }
   }
   // y los que esperan quietos: dentro de las casas y en ventanas y tejados
-  if (ESCUADRAS.length || mapa.entrada) { const s = elegirPuestos(mapa, ent, activas[0], ola); for (const q of [...s.casa, ...s.tiradores]) { const g = new Guarnicion(escuadras.length, tac, api); escuadras.push(g); const e = new Enemigo(escena, mapa, q.x, q.z, enemigos.length, g, ola.vida); aposta(e, q); enemigos.push(e); } }
+  if (ESCUADRAS.length || mapa.entrada) { const s = elegirPuestos(mapa, ent, activas[0], ola); for (const q of [...s.casa, ...s.tiradores]) { const g = new Guarnicion(escuadras.length, tac, api); escuadras.push(g); const e = new Enemigo(escena, mapa, q.x, q.z, enemigos.length, g, ola.vida, ola.trae); aposta(e, q); enemigos.push(e); } }
   for (const e of enemigos) { if (tipo.ve) e.vista = (e.vista || NIVEL.vista) * tipo.ve; if (tipo.oye) e.oido = tipo.oye; }
   enciende(escena); zona = mapa.fuera ? new Zona({ escena, mapa, tac, api, voz, megafono: S.megafono, entra: (e, q) => { enemigos.push(e); escuadras.push(q); }, saca: (e, q) => { destellos.quita(e); e.quitar(); enemigos = enemigos.filter((x) => x !== e); escuadras = escuadras.filter((x) => x !== q); } }) : null;
   entrada(partida.ronda, activas.map((a) => a.nombre), mapa.traza ? (partida.nodo && partida.nodo.tipo !== 'normal' ? `${tipo.nombre}. ` : '') + Variedad.nombre(mapa.traza) : ''); if (mapa.traza && !PARAM.has('prueba')) Variedad.apunta(mapa.semilla, partida.ronda);
@@ -284,10 +284,10 @@ const api = {
   /** Bala de verdad: sale por la boca del fusil con el desvío que le toque y da en lo primero que encuentre. */
   disparoEnemigo(e, l, d, s, dano = null) {
     const o = e.boca(), a = Math.random() * 6.283, r = s * Math.sqrt(-2 * Math.log(1 - Math.random() * 0.985)), der = new V(-d.z, 0, d.x).normalize(), arr = new V().crossVectors(der, d), f = d.clone().addScaledVector(der, Math.cos(a) * r).addScaledVector(arr, Math.sin(a) * r * 0.8).normalize();
-    S.disparoFusil(o, l); fx.fogonazo(o, f, 0.6); const h = mapa.mundo.rayo(o, f, 160, true), max = h ? h.t : 160, g = golpeJugador(o, f, max), p = o.clone().addScaledVector(f, g ? g.t : max);
+    const A = e.trae; A.pistola ? S.disparo(o, l) : S.disparoFusil(o, l); fx.fogonazo(o, f, A.fogonazo); const h = mapa.mundo.rayo(o, f, 160, true), max = h ? h.t : 160, g = golpeJugador(o, f, max), p = o.clone().addScaledVector(f, g ? g.t : max);
     const llega = fx.trazas.lanza(o, f, g ? g.t : max, { brillo: dano ? 1.5 : 1 }); // de la boca del fusil a donde ha dado de verdad
     if (h && !g && h.nx * f.x + h.ny * f.y + h.nz * f.z > -0.42 && Math.random() < 0.55) { const k = 2 * (h.nx * f.x + h.ny * f.y + h.nz * f.z), q = () => (Math.random() - 0.5) * 0.22, R = new V(f.x - h.nx * k * 0.8 + q(), f.y - h.ny * k * 0.8 + q(), f.z - h.nz * k * 0.8 + q()).normalize(), s = p.clone().addScaledVector(R, 0.05), w = mapa.mundo.rayo(s, R, 55, true); fx.trazas.lanza(s, R, w ? w.t : 55, { brillo: 0.6, retraso: llega, vel: 280 }); } // si da de refilón, rebota
-    if (g) { if (estado !== 'fin') herirJugador(g.zona, dano ? dano[0] + Math.random() * (dano[1] - dano[0]) : 25 + Math.random() * 10 - Math.max(0, g.t - 40) * 0.12, dano ? 'un francotirador' : 'un disparo'); return; }
+    if (g) { if (estado !== 'fin') herirJugador(g.zona, dano ? dano[0] + Math.random() * (dano[1] - dano[0]) : Math.max(A.dano[2], A.dano[0] + Math.random() * (A.dano[1] - A.dano[0]) - Math.max(0, g.t - A.pierde[0]) * A.pierde[1]), dano ? 'un francotirador' : 'un disparo'); return; }
     const w = new V().subVectors(jug.ojo, o), t = w.dot(f); if (t > 0 && t < max + 1 && w.addScaledVector(f, -t).length() < 2.2) luego(t / 700, S.silbido);
     if (h) { const n = { x: h.nx, y: h.ny, z: h.nz }, m = h.caja ? h.caja.mat || 'hormigon' : S.suelo(p); if (p.distanceTo(jug.ojo) < 60) { fx.choque(p, n, m, f); S.impacto(p, m); } if (h.caja?.marca) fx.agujero(p, n, m); }
   },
