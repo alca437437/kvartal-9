@@ -20,15 +20,13 @@
   <div id="zona" hidden><b></b><span></span></div>
   <div id="voces"></div>
   <div id="progreso" hidden><span></span><div class="barra"><i></i></div></div>
-  <div id="entrada" hidden><div class="placa"></div><b></b><span id="pideSalida"></span><em></em></div>
+  <div id="entrada" hidden><div class="placa"></div><b></b><span id="pideSalida"></span><em></em><em class="dicen"></em></div>
   <div id="salidas" hidden></div>
 </div>
 <div id="avisos"></div>
 <section id="panel" hidden>
-  <nav id="pestanas"><button type="button" data-p="equipo" aria-selected="true">Equipo</button><button type="button" data-p="salud" aria-selected="false">Salud</button></nav>
-  <div class="marco" id="colEquipo"></div>
-  <div class="marco" id="colSalud" hidden></div>
-  <div class="marco" id="colLlevas"></div>
+  <div class="marco" id="colSalud"></div>
+  <div class="marco" id="lona"></div>
   <div class="marco" id="colBote" hidden><div id="cerca" hidden></div><h3 id="nombreBote"></h3><div id="bote" class="rejilla"></div><button type="button" id="cogerTodo" class="suave">Coger todo</button></div>
   <div class="marco" id="colTienda" hidden>
     <div id="caja"><b id="dinero"></b><div id="ganado"></div></div>
@@ -36,7 +34,6 @@
     <div class="servicios" id="servicios"><button type="button" id="medico" class="suave"></button><button type="button" id="otroGenero" class="suave"></button></div>
     <div id="vende"></div>
   </div>
-  <div id="resumen"></div>
   <div class="marco" id="rapido"></div>
   <button type="button" id="volver" class="suave">Volver</button><button type="button" id="siguiente" class="placa" hidden></button>
 </section>
@@ -46,7 +43,7 @@
   <div id="pDetalle" aria-live="polite"></div>
 </section>
 <section id="suceso" hidden aria-labelledby="sTitulo"><div id="sDibujo"></div><div><h2 id="sTitulo"></h2><p id="sTexto" aria-live="polite"></p><div id="sOpciones"></div></div></section>
-<section id="vestidor" hidden><div id="vPiezas"></div><div id="vMonedas"></div><div id="vMuestras"></div><button type="button" id="vVolver" class="suave">Volver</button><button type="button" id="vAccion" class="placa"></button></section>
+<section id="vestidor" hidden><div id="vPiezas"></div><div id="vMonedas"></div><div id="vNombre" aria-live="polite"><h2></h2><p></p></div><div id="vMuestras"></div><button type="button" id="vVolver" class="suave">Volver</button><button type="button" id="vAccion" class="placa"></button></section>
 <div id="oscuro"></div>
 <section id="sotano" hidden><p>Esc para volver al menú</p></section><aside id="reforma" hidden></aside>
 <div id="paso" hidden><span></span><div class="barra"><i></i></div></div>
@@ -65,6 +62,8 @@
       <label>Nevada <select id="nevada"><option value="2">Ventisca</option><option value="1">Media</option><option value="0">Suave</option></select></label>
       <label>Suavizado de bordes <select id="suaviza"><option value="1">Completo (SMAA)</option><option value="0">Solo geometría</option></select></label>
       <label>Oclusión ambiental <select id="oclusion"><option value="2">Completa</option><option value="1">Ligera</option><option value="0">Apagada</option></select></label>
+      <label>Luz rebotada y sombras de contacto <select id="luces"><option value="1">Sí</option><option value="0">No</option></select></label>
+      <label>Resplandor de las luces <select id="resplandor"><option value="1">Normal</option><option value="0.5">Suave</option><option value="0">Apagado</option></select></label>
       <label>Resolución <select id="escala"><option value="0">Automática</option><option value="1">Completa</option><option value="0.77">Reescalada, 77 %</option><option value="0.67">Reescalada, 67 %</option><option value="0.5">Reescalada, 50 %</option></select></label>
     </div>
     <div id="teclas" class="hoja" hidden></div>

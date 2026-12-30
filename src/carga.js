@@ -12,7 +12,7 @@ import { BRISA, uVi } from './ramaje.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 /** Los objetos que se ven sueltos por el suelo (tools/sueltos.mjs). */
-const SUELTOS = ['municion', 'municion556', 'venda', 'botiquin', 'analgesico', 'conservas', 'te', 'bateria', 'cable', 'bujia', 'grafica', 'reloj', 'icono', 'disco', 'llaves', 'dinero', 'casco', 'blindaje', 'auriculares', 'gafas', 'cuchillo', 'bombilla', 'cinta', 'codo', 'llave', 'alicates', 'soplete', 'casete', 'rakia', 'bidon'].map((k) => 'sueltos/' + k);
+const SUELTOS = ['municion', 'municion556', 'venda', 'botiquin', 'analgesico', 'conservas', 'te', 'bateria', 'cable', 'bujia', 'grafica', 'reloj', 'icono', 'disco', 'llaves', 'dinero', 'casco', 'blindaje', 'auriculares', 'gafas', 'cuchillo', 'bombilla', 'cinta', 'codo', 'llave', 'alicates', 'soplete', 'casete', 'rakia', 'bidon', 'jarron', 'candelabro', 'cuadro', 'repisa'].map((k) => 'sueltos/' + k);
 /** Muebles del sótano (tools/sotano.mjs). */
 const SOTANO = ['barrel_stove', 'portable_generator', 'power_box_01', 'metal_toolbox', 'old_drill_press', 'vintage_oil_lamp', 'vintage_electric_kettle', 'pot_enamel_01', 'desk_lamp_arm_01', 'painted_wooden_shelves', 'boombox', 'pull_chain_light_socket', 'wooden_axe'].map((k) => 'sotano/' + k);
 export const MODELOS = [...SUELTOS, ...SOTANO, 'electric_stove', 'street_lamp_01', 'concrete_road_barrier', 'concrete_road_barrier_02', 'covered_car', 'metal_trash_can', 'trashbag',
@@ -38,9 +38,13 @@ export const modelos = {}, texturas = {}, imagenes = {};
 export let cielo = null;
 export const entorno = { luz: null, render: null }; // el cielo ya filtrado: lo usan aparte los materiales de interior
 
+/** Un modelo, listo para usar. */
+async function trae(gltf, m) { const g = modelos[m] = await gltf.loadAsync(`public/models/${m}.glb`); g.scene.traverse((o) => { if (o.isMesh) sinNegro(o.geometry); if (o.isMesh && o.material.transmission > 0) { o.material.transmission = 0; if (o.material.name === 'eyes' && !o.material.map) o.material.color.set(0x14110f); } }); }
+/** Los que solo hacen falta en un sitio (las casas): se bajan al entrar. */
+export async function cargaMas(ids) { const gltf = new GLTFLoader(); await Promise.all(ids.filter((m) => !modelos[m]).map((m) => trae(gltf, m))); }
 export async function cargarTodo(progreso) {
   const tareas = [], gltf = new GLTFLoader(), tl = new THREE.TextureLoader();
-  for (const m of MODELOS) tareas.push(async () => { const g = modelos[m] = await gltf.loadAsync(`public/models/${m}.glb`); g.scene.traverse((o) => { if (o.isMesh) sinNegro(o.geometry); if (o.isMesh && o.material.transmission > 0) { o.material.transmission = 0; if (o.material.name === 'eyes' && !o.material.map) o.material.color.set(0x14110f); } }); }); // un solo material con transmisión obliga a dibujar toda la escena dos veces
+  for (const m of MODELOS) tareas.push(() => trae(gltf, m)); // un solo material con transmisión obliga a dibujar toda la escena dos veces
   for (const [k, f] of Object.entries(TEX)) {
     texturas[k] = {};
     for (const [t, s] of [['map', 'diff'], ['normalMap', 'nor'], ['roughnessMap', 'rough']]) tareas.push(async () => {

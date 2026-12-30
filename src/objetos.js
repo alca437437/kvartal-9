@@ -40,6 +40,11 @@ export const OBJETOS = {
   manta: { nombre: 'Manta de lana', t: [2, 2], peso: 1.4, valor: 5200 },
   casete: { nombre: 'Reproductor de casetes', t: [1, 1], peso: 0.3, valor: 5600 },
   rakia: { nombre: 'Botella de rakia', t: [1, 2], peso: 0.9, valor: 4600 },
+  // lo que solo vale en una casa buena
+  jarron: { nombre: 'Jarrón de porcelana', t: [1, 2], peso: 1.1, valor: 24000 },
+  candelabro: { nombre: 'Candelabro de latón', t: [1, 2], peso: 0.6, valor: 19000 },
+  cuadro: { nombre: 'Cuadro con marco dorado', t: [2, 2], peso: 1.6, valor: 36000 },
+  repisa: { nombre: 'Reloj de repisa', t: [2, 1], peso: 1.2, valor: 28000 },
   // armas y equipo
   m4a4: { nombre: 'M4A4', t: [5, 2], peso: 3.6, valor: 430000, clase: 'fusil', mag: 'cargadorM4', auto: true },
   ak74: { nombre: 'AK-74M', t: [5, 2], peso: 3.4, valor: 280000, clase: 'fusil', mag: 'cargadorAK', auto: true },
@@ -68,15 +73,16 @@ export const desde = (id) => { if (ESCALA[id]) return ESCALA[id]; const l = ARMA
 // Tablas de botín: [objeto, peso de aparición]
 export const TABLAS = {
   militar: { min: 2, max: 4, de: [['cargador', 2], ['cargadorS', 1], ['cargadorM4', 4], ['municion', 4], ['municion556', 6], ['ferula', 2], ['torniquete', 3], ['cable', 2], ['polimero', 0.6], ['servicio', 0.6], ['cuchillo', 1.2], ['auriculares', 0.9], ['casco', 0.5], ['blindaje', 0.4], ['gafas', 0.25], ['mr133', 0.22], ['mp5', 0.2], ['ak74', 0.16], ['m4a4', 0.12], ['cargadorAK', 2], ['cargadorMP5', 1.5], ['municion545', 3], ['municion12', 3], ['bidon', 0.8], ['cinta', 1], ['soplete', 0.5]] },
+  alijo: { min: 3, max: 4, de: [['grafica', 1.2], ['reloj', 2], ['icono', 2], ['cuadro', 1.2], ['repisa', 1.2], ['jarron', 1.2], ['candelabro', 1.2], ['disco', 2.4], ['botiquin', 2.4], ['auriculares', 1.2], ['casco', 1], ['blindaje', 0.8], ['gafas', 0.35], ['soplete', 1.6], ['bidon', 1.4], ['bateria', 1], ['dinero', 3], ['cuchillo', 1], ['mr133', 0.8], ['mp5', 0.8], ['ak74', 0.7], ['m4a4', 0.5]] },
   medico: { min: 2, max: 3, de: [['venda', 6], ['torniquete', 4], ['ferula', 3], ['botiquin', 3], ['analgesico', 4]] },
   tienda: { min: 1, max: 3, de: [['conservas', 6], ['sal', 5], ['te', 4], ['dinero', 2], ['analgesico', 1], ['rakia', 2], ['bombilla', 1.5], ['cinta', 1.5]] },
   garaje: { min: 1, max: 3, de: [['bujia', 5], ['cable', 4], ['bateria', 3], ['llaves', 2], ['disco', 1], ['grafica', 0.6], ['tornillos', 4], ['llave', 2.5], ['alicates', 2.5], ['cinta', 2], ['soplete', 1.6], ['bidon', 1.6], ['codo', 1.5], ['tablones', 1.5]] },
-  maleta: { min: 1, max: 3, de: [['reloj', 2], ['icono', 1.5], ['disco', 3], ['dinero', 5], ['llaves', 3], ['te', 3], ['grafica', 0.5], ['casete', 2], ['manta', 2]] },
+  maleta: { min: 1, max: 3, de: [['reloj', 2], ['icono', 1.5], ['disco', 3], ['dinero', 5], ['llaves', 3], ['te', 3], ['grafica', 0.5], ['casete', 2], ['manta', 2], ['jarron', 0.7], ['candelabro', 0.8], ['cuadro', 0.6], ['repisa', 0.6]] },
   maletero: { nada: 0.18, min: 1, max: 3, de: [['bujia', 4], ['cable', 3], ['bateria', 3], ['venda', 2], ['botiquin', 0.8], ['conservas', 2], ['llaves', 1], ['dinero', 1], ['te', 1], ['disco', 0.5], ['municion', 0.6], ['cuchillo', 0.3], ['manta', 2], ['cinta', 2], ['llave', 1.5], ['alicates', 1.2], ['bidon', 1.2], ['tornillos', 1.2]] },
   furgon: { nada: 0.1, min: 2, max: 4, de: [['conservas', 5], ['sal', 3], ['te', 3], ['cable', 3], ['bateria', 2], ['analgesico', 1], ['disco', 1], ['grafica', 0.5], ['tablones', 2.5], ['tornillos', 2], ['manta', 2], ['bidon', 0.8], ['soplete', 0.8]] },
   buzon: { nada: 0.45, min: 1, max: 2, de: [['dinero', 4], ['llaves', 3], ['disco', 1], ['analgesico', 0.8], ['reloj', 0.3]] },
-  trastero: { nada: 0.25, min: 1, max: 2, de: [['conservas', 4], ['sal', 2], ['te', 2], ['cable', 2], ['bujia', 1], ['llaves', 1], ['disco', 1], ['venda', 1], ['reloj', 0.4], ['icono', 0.4], ['tablones', 2.5], ['tornillos', 2], ['codo', 2.5], ['bombilla', 2], ['manta', 1.5], ['rakia', 1.5], ['alicates', 1], ['casete', 0.8], ['soplete', 0.6]] },
-  mueble: { nada: 0.2, min: 1, max: 3, de: [['dinero', 3], ['analgesico', 3], ['llaves', 2], ['te', 2], ['reloj', 1.5], ['icono', 1.2], ['venda', 1], ['disco', 1], ['bombilla', 2], ['manta', 2], ['casete', 1.2], ['rakia', 1.2]] },
+  trastero: { nada: 0.25, min: 1, max: 2, de: [['conservas', 4], ['sal', 2], ['te', 2], ['cable', 2], ['bujia', 1], ['llaves', 1], ['disco', 1], ['venda', 1], ['reloj', 0.4], ['icono', 0.4], ['tablones', 2.5], ['tornillos', 2], ['codo', 2.5], ['bombilla', 2], ['manta', 1.5], ['rakia', 1.5], ['alicates', 1], ['casete', 0.8], ['soplete', 0.6], ['cuadro', 0.5], ['candelabro', 0.5], ['jarron', 0.4]] },
+  mueble: { nada: 0.2, min: 1, max: 3, de: [['dinero', 3], ['analgesico', 3], ['llaves', 2], ['te', 2], ['reloj', 1.5], ['icono', 1.2], ['venda', 1], ['disco', 1], ['bombilla', 2], ['manta', 2], ['casete', 1.2], ['rakia', 1.2], ['jarron', 0.6], ['candelabro', 0.7], ['cuadro', 0.4], ['repisa', 0.6]] },
   nevera: { nada: 0.25, min: 1, max: 2, de: [['conservas', 6], ['sal', 2], ['te', 1], ['analgesico', 1], ['rakia', 1.6]] },
   electrico: { nada: 0.35, min: 1, max: 1, de: [['cable', 6], ['bateria', 1.2], ['bujia', 0.5], ['grafica', 0.2], ['cinta', 3], ['bombilla', 3], ['alicates', 1.5]] },
   basura: { nada: 0.5, min: 1, max: 2, de: [['conservas', 3], ['cable', 1.5], ['te', 1], ['sal', 1], ['venda', 1], ['disco', 0.6], ['llaves', 0.6], ['dinero', 0.5], ['codo', 1.6], ['tablones', 1.5], ['cinta', 0.8]] },
@@ -103,10 +109,13 @@ export const nuevo = (id) => {
 };
 
 /** Lo que hay en un sitio. `mas` = objetos de más (los barrios que guardan mercancía). */
-export function sortear(tabla, mas = 0) {
-  const T = TABLAS[tabla], t = { ...T, min: T.min + mas, max: T.max + mas, de: T.de.filter((x) => toca(x[0])) }; if (Math.random() < (t.nada || 0)) return []; const n = t.min + Math.floor(Math.random() * (t.max - t.min + 1)), total = t.de.reduce((s, x) => s + x[1], 0);
+/** Uno de una lista de [objeto, peso]. `de(id)` = cuánto más o menos sale ahora (reparto.js). */
+export function elige(l, de = () => 1) { const p = l.map(([id, w]) => w * de(id)), t = p.reduce((s, w) => s + w, 0); if (!t) return null; let r = Math.random() * t; for (let i = 0; i < l.length; i++) if ((r -= p[i]) <= 0) return l[i][0]; return l.at(-1)[0]; }
+export const sirve = (id) => toca(id);
+export function sortear(tabla, mas = 0, de = undefined) {
+  const T = TABLAS[tabla], t = { ...T, min: T.min + mas, max: T.max + mas, de: T.de.filter((x) => toca(x[0])) }; mas = 0; if (Math.random() < (t.nada || 0)) return []; const n = t.min + Math.floor(Math.random() * (t.max - t.min + 1));
   return Array.from({ length: n }, () => {
-    let r = Math.random() * total; const o = nuevo((t.de.find((x) => (r -= x[1]) <= 0) || t.de[0])[0]), c = o.estado?.cargador || o;
+    const o = nuevo(elige(t.de, de)), c = o.estado?.cargador || o;
     if (esCargador(c)) c.balas = Math.ceil(capacidad(c.id) * (0.3 + Math.random() * 0.7));
     return o;
   });

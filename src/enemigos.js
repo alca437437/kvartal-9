@@ -56,7 +56,7 @@ export class Enemigo {
       let s = den > 1e-8 ? (E - B * D) / den : 0; s = Math.max(0, Math.min(1, s));
       const t = B * s - D; if (t < 0 || t > max) continue;
       const px = o.x + d.x * t - (a.x + u.x * s), py = o.y + d.y * t - (a.y + u.y * s), pz = o.z + d.z * t - (a.z + u.z * s), d2 = px * px + py * py + pz * pz;
-      if (d2 < r * r * mas * mas) { const t2 = t - Math.sqrt(Math.max(0, r * r - d2)); /* lo que se agranda no asoma por delante: si no, se le daría a través del pretil */ const q = mas > 1 ? d2 / (r * r) : t2; if (!mejor || q < mejor.q) mejor = { t: t2, zona, q }; } // con la zona agrandada cuenta la parte del cuerpo más cercana a la bala: un tiro a la cabeza sigue siendo a la cabeza
+      if (d2 < r * r * mas * mas) { const t2 = t - Math.sqrt(Math.max(0, r * r - d2)); /* lo que se agranda no asoma por delante: si no, se le daría a través del pretil */ const q = mas > 1 ? d2 / (r * r) : t2; if (!mejor || q < mejor.q) mejor = { t: t2, zona, q, carne: d2 > r * r ? new V(a.x + u.x * s + (px * r) / Math.sqrt(d2), a.y + u.y * s + (py * r) / Math.sqrt(d2), a.z + u.z * s + (pz * r) / Math.sqrt(d2)) : null /* dónde sangra, si la bala pasó junto al cuerpo */ }; } // con la zona agrandada cuenta la parte del cuerpo más cercana a la bala: un tiro a la cabeza sigue siendo a la cabeza
     }
     return mejor;
   }
@@ -65,7 +65,7 @@ export class Enemigo {
   herir(zona, dano, desde, d = null, fuerza = 1) {
     if (this.muerto) return false; this.desde = desde ? new V(desde.x, desde.y || 0, desde.z) : null;
     if (zona === 'cabeza') this.cabeza -= dano; else this.vida -= dano * MULT[zona];
-    if (zona.startsWith('pierna')) this.pierna = true;
+    if (zona.startsWith('pierna')) { this.pierna = true; this.tDisp = Math.max(this.tDisp, 0.55); this.asentado = 0; this.vel *= 0.2; } /* se le va la pierna */ if (zona.startsWith('brazo')) { this.manco = 7; this.tDisp = Math.max(this.tDisp, 0.8); this.rafaga = 0; } // suelta el gatillo y tira peor un rato
     if (this.vida <= 0 || this.cabeza <= 0) { this.morir(); if (d && !this.puesto) this.empuje = new V(d.x, 0, d.z).multiplyScalar(1.5 * fuerza); return true; }
     if (Math.random() < 0.6) this.esc.voz(this, 'herido');
     this.cu.recibe(d, fuerza); this.tDisp = Math.max(this.tDisp, 0.18 + 0.27 * NIVEL.temple); this.asentado = 0; this.miedo = Math.min(1, this.miedo + 0.5 * NIVEL.temple);
@@ -82,6 +82,8 @@ export class Enemigo {
     this.bote = encajona({ pos: new V(this.pos.x, this.pos.y + 0.4, this.pos.z), nombre: 'Cadáver de soldado', objetos: [...l, ...sortear('cadaver'), ...(Math.random() < 0.18 ? [nuevo(['casco', 'blindaje', 'auriculares'][Math.floor(Math.random() * 3)])] : [])], cuerpo: true }); this.esc.cae(this);
   }
 
+  /** Un culatazo: pierde el hilo un momento. */
+  aturde(s) { if (this.muerto) return; this.tDisp = Math.max(this.tDisp, s); this.rafaga = 0; this.asentado = 0; this.vel = 0; }
   /** Una cegadora le ha dado en los ojos. */
   ciega(s) { if (this.muerto) return; this.ciego = Math.max(this.ciego, s); this.rafaga = 0; this.asentado = 0; this.visto = 0; }
   /** Le han dado o le avisan: sabe más o menos de dónde. */
@@ -111,7 +113,7 @@ export class Enemigo {
 
   tick(dt, jug, api) {
     if (this.muerto) { if ((this.tMuerte += dt) < 4) { this.cu.tickMuerto(dt, this.enPiso ??= (x, z) => this.mapa.mundo.suelo(x, z, this.pos.y)); if (this.empuje) this.arrastra(dt); } return; } this.api = api;
-    if ((this.ciego -= dt) > 0) { this.ve = this.veCuerpo = this.veCabeza = false; this.tDisp = Math.max(this.tDisp, 0.3); this.miedo = 1; } else this.percibe(dt, jug); this.miedo = Math.max(0, this.miedo - dt * 0.2); this.recarga -= dt; this.tDisp -= dt; const c = this.conoce(), O = { dir: null, v: 0, mira: null, ap: 0, baja: false, ladea: 0, cabeza: 0, alza: null };
+    this.manco = Math.max(0, (this.manco || 0) - dt); if ((this.ciego -= dt) > 0) { this.ve = this.veCuerpo = this.veCabeza = false; this.tDisp = Math.max(this.tDisp, 0.3); this.miedo = 1; } else this.percibe(dt, jug); this.miedo = Math.max(0, this.miedo - dt * 0.2); this.recarga -= dt; this.tDisp -= dt; const c = this.conoce(), O = { dir: null, v: 0, mira: null, ap: 0, baja: false, ladea: 0, cabeza: 0, alza: null };
     this.aqui = this.tac.edif.donde(this.pos);
     if (this.puesto) apostado(this, dt, jug, c, O); else if (this.esc.asalto) this.asalta(dt, jug, c, O); else if (this.aqui) this.sale(jug, c, O);
     else if (c && (this.esc.estado === 'combate' || (this.sabe?.seguro && c.edad < 3))) this.combate(dt, jug, c, O); else { if (this.fase !== 'libre' && this.esc.estado === 'patrulla') { this.fase = 'libre'; this.cob = null; } this.esc.estado === 'busca' ? this.busca(dt, O) : this.patrulla(dt, O); if (this.carga < 18 && this.recarga <= 0) this.recargar(); }
@@ -171,7 +173,7 @@ export class Enemigo {
     if (this.esc.cruza(this, o, d, l)) { this.tDisp = 0.25; this.rafaga = 0; return; }
     if (!precisa) { const h = this.mapa.mundo.rayo(o, d, l, true); if (h && h.t < l - 2.6) { this.tDisp = 0.5; return; } } // para fijarte tira a lo que te tapa, nunca a un muro o una escalera que esté a medio camino
     const A = this.trae; if (this.rafaga <= 0) { const [n, m] = A.rafaga[precisa ? (dT < 14 ? 0 : dT < 34 ? 1 : 2) : 3]; this.rafaga = n + Math.floor(Math.random() * m); }
-    const s = precisa ? lerp(NIVEL.brusca, NIVEL.punteria, this.asentado) * A.desvio + Math.min(0.016, jug.vel * NIVEL.movil) + this.vel * NIVEL.movil + this.miedo * 0.016 * NIVEL.temple + (this.pierna ? 0.003 : 0) : 0.028; this.balas--; this.rafaga--; this.tDisp = this.rafaga > 0 ? az(...A.entre) : (precisa ? az(0.45, 0.95) + dT * 0.008 : az(0.6, 1.1)) * NIVEL.pausa; this.asentado = Math.max(0, this.asentado - 0.07 * NIVEL.temple);
+    const s = precisa ? lerp(NIVEL.brusca, NIVEL.punteria, this.asentado) * A.desvio + Math.min(0.016, jug.vel * NIVEL.movil) + this.vel * NIVEL.movil + this.miedo * 0.016 * NIVEL.temple + (this.pierna ? 0.003 : 0) + (this.manco > 0 ? 0.016 : 0) : 0.028; this.balas--; this.rafaga--; this.tDisp = this.rafaga > 0 ? az(...A.entre) : (precisa ? az(0.45, 0.95) + dT * 0.008 : az(0.6, 1.1)) * NIVEL.pausa; this.asentado = Math.max(0, this.asentado - 0.07 * NIVEL.temple);
     this.cu.tira(); this.api.disparoEnemigo(this, dT, d, s);
   }
   recargar() { if (this.recarga > 0 || this.balas >= this.trae.cap) return; this.recarga = this.durRec = this.trae.recarga; this.balas = this.trae.cap; this.rafaga = 0; S.suena('r_reten', { vol: 0.8, pos: this.pos, retraso: this.trae.pistola ? 0.15 : 0.5, via: 'leves' }); S.suena(this.trae.pistola ? 'r_asienta' : 'r_asientaf', { vol: 0.8, pos: this.pos, retraso: this.durRec * 0.63, via: 'leves' }); if (this.esc.estado === 'combate') this.esc.voz(this, 'recarga'); }

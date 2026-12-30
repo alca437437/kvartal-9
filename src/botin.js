@@ -1,6 +1,7 @@
 // Qué se puede registrar o coger desde donde estás: muebles y maleteros, cuerpos y objetos sueltos por el suelo. Quién gana cuando hay varios juntos se decide aquí.
 import * as THREE from 'three';
 import { encajona, meteCreciendo } from './inventario.js';
+import { contiene } from './reparto.js';
 
 const V = THREE.Vector3, HUESOS = ['Head', 'Spine2', 'Hips', 'LeftUpLeg', 'RightUpLeg', 'LeftFoot', 'RightFoot'], CUERPO = 0.2, d = new V(), q = new V();
 const APELLIDOS = ['Petrov', 'Ivanov', 'Dimitrov', 'Georgiev', 'Stoyanov', 'Nikolov', 'Hristov', 'Todorov', 'Iliev', 'Kolev', 'Marinov', 'Popov', 'Angelov', 'Vasilev', 'Yordanov', 'Atanasov', 'Petkov', 'Kostov', 'Genchev', 'Rusev', 'Tsvetkov', 'Mitev', 'Boyanov', 'Zhelev'];
@@ -23,7 +24,7 @@ export class Botin {
     } return this.sueltos.echa(o, p, v, mapa.mundo);
   }
   /** Que lo que se ve y lo que hay sean lo mismo. */
-  cuadra() { const hay = new Set(); for (const b of this.suelo) for (const o of b.objetos) { hay.add(o); if (!this.sueltos.de.has(o)) this.lanza(o); } if (this.pronto && hay.has(this.pronto)) this.pronto = null; for (const x of [...this.sueltos.l]) if (!hay.has(x.o) && x.o !== this.pronto) this.sueltos.quita(x.o); }
+  cuadra() { const hay = new Set(); for (const b of this.suelo) for (const o of b.objetos) { hay.add(o); if (!this.sueltos.de.has(o)) this.lanza(o); } if (this.pronto && hay.has(this.pronto)) this.pronto = null; for (const x of [...this.sueltos.l]) if (!x.fijo && !hay.has(x.o) && x.o !== this.pronto) this.sueltos.quita(x.o); }
   /** El cargador vacío que sale del arma: del modelo que cae ante la cámara pasa a ser un objeto del mundo, donde y como iba. */
   cae(o, p, v) { if (!o || this.sueltos.de.has(o)) return; this.pronto = o; this.lanza(o, p, v); }
   tick(dt, recarga) {
@@ -40,7 +41,7 @@ export class Botin {
       if (!b.propio) { const libres = APELLIDOS.filter((n) => !this.nombres.includes(n)), n = libres[Math.floor(Math.random() * libres.length)] || 'soldado'; this.nombres.push(n); b.propio = n; b.nombre = `Cuerpo de ${n}`; } l.push(b); } return l;
   }
   /** Nada en medio entre los ojos y un punto. */
-  llega(p, margen = 0.1) { const { mapa, jug } = this.de(); d.subVectors(p, jug.ojo); const l = d.length(), r = mapa.mundo.rayo(jug.ojo, d.divideScalar(l), l); return !r || r.t > l - margen; }
+  llega(p, margen = 0.1, dentro = false) { const { mapa, jug } = this.de(); d.subVectors(p, jug.ojo); const l = d.length(), r = mapa.mundo.rayo(jug.ojo, d.divideScalar(l), l); return !r || r.t > l - margen || (dentro && contiene(r.caja, p)); } // en una balda, lo que hay en medio es la propia estantería
   /** Un mueble: lo único que puede haber en medio es el propio mueble; y un maletero, solo desde detrás. */
   alcanza(b, l) {
     const { mapa, jug } = this.de(); if (b.coche) { const [x, z, g] = b.coche; if ((jug.ojo.x - x) * Math.sin(g) + (jug.ojo.z - z) * Math.cos(g) > b.coche[4]) return false; }
@@ -54,12 +55,12 @@ export class Botin {
     const { mapa, jug } = this.de(); let m = null, menos = Infinity; const ve = (ang, x) => { if (ang < menos) { menos = ang; m = x; } };
     for (const b of mapa.botes) { d.subVectors(b.pos, jug.ojo); const l = d.length(); if (l > 2.3) continue; const c = d.dot(jug.dir) / l; if (c <= 0.8) continue; const ang = Math.max(0, Math.acos(Math.min(1, c)) - Math.atan(0.12 / l)); if (ang < menos && this.alcanza(b, l)) ve(ang, { b }); }
     for (const b of this.cuerpos()) { let ang = 9; for (const p of b.partes) { d.subVectors(p, jug.ojo); const l = d.length(); if (l < 2.5) ang = Math.min(ang, Math.acos(Math.min(1, d.dot(jug.dir) / l)) - Math.atan(CUERPO / l)); } if (ang > 0.62) continue; ang = Math.max(ang, -0.05) + (b.objetos.length ? 0 : 0.3); if (ang < menos && this.alaMano(b)) ve(ang, { b }); }
-    const s = this.sueltos.apunta(jug.ojo, jug.dir); if (s && s.ang - 0.06 < menos && this.llega(s.x.g.position, 0.12)) m = { o: s.o }; return m;
+    const s = this.sueltos.apunta(jug.ojo, jug.dir); if (s && s.ang - 0.06 < menos && this.llega(s.x.g.position, 0.12, s.x.fijo)) m = { o: s.o }; return m;
   }
   /** Todo lo que se puede registrar sin moverse: para pasar de uno a otro con el inventario abierto. */
   cercanos(abierto) {
     const { jug } = this.de(), suelo = this.junta(), l = this.cuerpos().filter((b) => this.alaMano(b, 2.9)).sort((a, b) => a.pos.distanceTo(jug.pos) - b.pos.distanceTo(jug.pos)); if (abierto && !abierto.suelo && !l.includes(abierto)) l.unshift(abierto); if (suelo) l.push(suelo); return l;
   }
   /** Coge un objeto suelto. Devuelve si ha cabido. */
-  coge(o) { const { jug } = this.de(), b = this.suelo.find((m) => m.objetos.includes(o)); if (!b) return false; const era = { p: o.p, x: o.x, y: o.y, g: o.g }; b.objetos.saca(o); if (jug.inv.guarda(o)) { this.cuadra(); return true; } b.objetos.pon(o, era); return false; }
+  coge(o) { const { jug } = this.de(), b = this.suelo.find((m) => m.objetos.includes(o)); if (!b) { if (!this.sueltos.de.get(o)?.fijo || !jug.inv.guarda(o)) return false; this.sueltos.quita(o); return true; } const era = { p: o.p, x: o.x, y: o.y, g: o.g }; b.objetos.saca(o); if (jug.inv.guarda(o)) { this.cuadra(); return true; } b.objetos.pon(o, era); return false; }
 }

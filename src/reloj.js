@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { piezas, modelos } from './carga.js';
 
-const V = THREE.Vector3, ATRAS = 0.018, CAJA = 0.0205, CENTRO = -0.0193, ANCHO = 0.013, GIRO = 0.4, NA = 72, PI2 = Math.PI * 2; // metros: detrás de la muñeca, media caja, su centro en la correa y media anchura
+const V = THREE.Vector3, ATRAS = 0.031, CAJA = 0.0205, CENTRO = -0.0193, ANCHO = 0.013, GIRO = 0.4, NA = 72, PI2 = Math.PI * 2; // metros: detrás de la muñeca, media caja, su centro en la correa y media anchura
 const LUZ = 0.16;
 /** Solo la pantalla, sacada del propio dibujo del reloj: es lo único verdoso. Da una luz de fondo muy tenue, la justa para leer la hora de noche. */
 function pantalla(t) {

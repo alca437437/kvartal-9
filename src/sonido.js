@@ -198,6 +198,12 @@ export function impacto(pos, mat, dist = 0) {
   } else golpe(d, { retraso, f: mat === 'madera' ? 420 : mat === 'nieve' ? 500 : 1300, dur: 0.12, vol: mat === 'nieve' ? 0.5 : 1 });
 }
 
+/** La bala que se va rebotada: un zumbido que baja de tono. */
+export function rebote(pos) { if (!ctx || ctx.state !== 'running') return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), f0 = 2300 + Math.random() * 1600; o.type = 'triangle'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.34, t + 0.42); g.gain.setValueAtTime(0.0008, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.42); const d = destino(pos, 4); o.connect(g).connect(d); o.start(t); o.stop(t + 0.45); golpe(d, { f: f0 * 1.4, q: 9, dur: 0.2, vol: 0.7 }); }
+/** El latigazo de una bala que pasa rozando: `k` = 1 junto a la oreja. */
+export function chasca(k) { if (ctx?.state !== 'running' || k <= 0) return; golpe(salida, { f: 4200, q: 0.6, dur: 0.014, vol: 1.5 * k }); golpe(salida, { f: 700, tipo: 'lowpass', dur: 0.05, vol: 0.7 * k }); }
+/** Tomar aire y aguantarlo, y soltarlo. */
+export function aliento(k) { suena(toma(k === 'jadea' ? 'jadea' : 'respira'), { vol: k === 'toma' ? 0.5 : 0.65, tono: k === 'toma' ? 1.2 : 0.95, via: 'mios' }); }
 export function silbido() { if (ctx?.state === 'running') golpe(salida, { f: 2600 + Math.random() * 1500, q: 5, dur: 0.12, vol: 0.9 }); }
 export function herida() { if (ctx?.state === 'running') { golpe(salida, { f: 160, tipo: 'lowpass', dur: 0.25, vol: 1.6 }); golpe(salida, { f: 900, dur: 0.06, vol: 0.4 }); } }
 export function clic(f = 2400) { if (ctx?.state === 'running') golpe(salida, { f, q: 3, dur: 0.03, vol: 0.5 }); }

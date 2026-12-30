@@ -19,7 +19,7 @@ export function voz(bg, es, dura = 2.3) { const d = $('voces'), l = document.cre
 const sitio = (n) => n.replace(/^(el|la) /, '').replace(/^./, (c) => c.toUpperCase());
 /** Al empezar: el número de ronda en una placa y por dónde se sale. Se va sola. */
 let tEntra = 0;
-export function entrada(ronda, salidas, lugar = '') { const e = $('entrada'); e.children[0].textContent = ronda; e.children[0].setAttribute('aria-label', `Ronda ${ronda}`); e.children[1].textContent = `${salidas.length > 1 ? 'Salidas' : 'Salida'}: ${salidas.map(sitio).join(' o ')}`; e.children[3].textContent = lugar; e.hidden = false; e.style.opacity = 1; clearTimeout(tEntra); tEntra = setTimeout(() => { e.style.opacity = 0; tEntra = setTimeout(() => { e.hidden = true; }, 800); }, 7000); }
+export function entrada(ronda, salidas, lugar = '', dicen = '') { const e = $('entrada'); e.children[0].textContent = ronda; e.children[0].setAttribute('aria-label', `Ronda ${ronda}`); e.children[1].textContent = `${salidas.length > 1 ? 'Salidas' : 'Salida'}: ${salidas.map(sitio).join(' o ')}`; e.children[3].textContent = lugar; e.children[4].textContent = dicen; e.hidden = false; e.style.opacity = 1; clearTimeout(tEntra); tEntra = setTimeout(() => { e.style.opacity = 0; tEntra = setTimeout(() => { e.hidden = true; }, 800); }, dicen ? 10000 : 7000); }
 
 let clave = '';
 export function hud(jug, arma, { accion, punto, progreso, salidas, zona }) {

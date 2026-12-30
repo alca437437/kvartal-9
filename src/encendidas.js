@@ -27,9 +27,17 @@ export function fachada(lienzo, texto = 'KVARTAL 9') {
 }
 
 // --- el cuerpo ---------------------------------------------------------------------------------
-const Z = { C: 'cabeza', T: 'torax', A: 'abdomen', D: 'brazoD', I: 'brazoI', P: 'piernaD', Q: 'piernaI' };
-const CUERPO = ['....CCC....', '....CCC....', '....CCC....', '.DDTTTTTII.', 'DD.TTTTT.II', 'DD.TTTTT.II', 'DD.TTTTT.II', 'DD.AAAAA.II', 'DD.AAAAA.II', 'DD.AAAAA.II', '...PP.QQ...', '...PP.QQ...', '...PP.QQ...', '...PP.QQ...', '...PP.QQ...', '...PP.QQ...'];
-export const cuerpo = `<svg class="cuerpo" viewBox="0 0 110 176" role="img" aria-label="Estado del cuerpo">${Object.entries(Z).map(([l, id]) => `<g data-z="${id}">${CUERPO.flatMap((f, y) => [...f].map((c, x) => (c === l ? [azar(x * 31 + y * 17 + 3), `<rect x="${x * 10 + 1}" y="${y * 11 + 1}" width="8" height="9"/>`] : null))).filter(Boolean).sort((a, b) => a[0] - b[0]).map((q) => q[1]).join('')}</g>`).join('')}</svg>`;
+const COL = 31, FIL = 56, MEDIO = 15, CEL = [4, 4.1], mez = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+/** De qué parte del cuerpo es la ventana (x, y), o null si cae fuera. La derecha del cuerpo queda a la izquierda, como si te miraras de frente. */
+function parte(x, y) {
+  const s = x - MEDIO, a = Math.abs(s), lado = s < 0 ? 'D' : 'I';
+  if (y < 10 && (s / 3.6) ** 2 + ((y - 4.4) / 5) ** 2 <= 1) return 'cabeza'; if (y >= 9 && y < 11 && a <= 1.6) return 'cabeza';
+  const c = mez(7.4, 11.6, (y - 12) / 20), g = y < 22 ? mez(2, 1.7, (y - 12) / 10) : mez(1.6, 1.05, (y - 22) / 8); if (y >= 12 && y < 34 && a >= 7 && Math.abs(a - c) <= g && !(y === 12 && a > 8)) return 'brazo' + lado; // hombro, codo y muñeca, que se separan del tronco al bajar
+  if (y >= 11 && y < 23 && a <= (y === 11 ? 3.5 : mez(5.6, 4.6, (y - 12) / 9))) return 'torax'; if (y >= 23 && y < 31 && a <= mez(4.4, 5.4, (y - 24) / 6)) return 'abdomen';
+  if (y >= 31 && a >= 0.9 && Math.abs(a - mez(3.2, 3.6, (y - 31) / 22)) <= (y >= 54 ? 2.1 : y < 42 ? mez(2.4, 1.6, (y - 31) / 11) : y < 47 ? 1.7 : mez(1.6, 1, (y - 47) / 5))) return 'pierna' + lado; return null; // muslo, rodilla, gemelo y pie
+}
+const PARTES = {}; for (let y = 0; y < FIL; y++) for (let x = 0; x < COL; x++) { const p = parte(x, y); if (p) (PARTES[p] ??= []).push([azar(x * 31 + y * 17 + 3), `<rect x="${(x * CEL[0] + 0.4).toFixed(1)}" y="${(y * CEL[1] + 0.4).toFixed(1)}" width="${CEL[0] - 0.8}" height="${(CEL[1] - 0.8).toFixed(1)}"/>`]); }
+export const cuerpo = `<svg class="cuerpo" viewBox="0 0 ${COL * CEL[0]} ${(FIL * CEL[1]).toFixed(1)}" role="img" aria-label="Estado del cuerpo">${Object.entries(PARTES).map(([id, l]) => `<g data-z="${id}">${l.sort((a, b) => a[0] - b[0]).map((q) => q[1]).join('')}</g>`).join('')}</svg>`;
 /** Apaga tantas ventanas de cada parte como vida le falta. Sangrando, la luz es roja; con fractura, la parte tiembla en ámbar oscuro. */
 export function pintaCuerpo(svg, salud) { for (const g of svg.querySelectorAll('g')) { const z = salud.z[g.dataset.z], n = g.children.length, l = Math.ceil((Math.max(0, z.vida) / ZONAS[g.dataset.z].max) * n); g.setAttribute('class', z.grave || z.leve ? 'sangra' : z.fractura ? 'rota' : ''); for (let i = 0; i < n; i++) g.children[i].setAttribute('class', i < l ? 'luz' : ''); } }
 /** Color de una barra según lo que queda. */

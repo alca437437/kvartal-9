@@ -48,6 +48,9 @@ const SUELTA = { thumb: [0.3, 0, 0.2, 0.15], index: [0.72, 0, 0.95, 0.5], middle
 const bracea = (f) => { const s = -Math.sin(f - 0.25), y = -Math.cos(2 * f - 0.75); return mano('i', [-0.185 + 0.05 * s, -0.25 + 0.068 * s + 0.01 * y, -0.31 - 0.115 * s], [0.16 + 0.14 * s, 0.68 + 0.04 * s, -0.75], [0.8, 0.5, 0.4]); };
 const CADERA = { p: [-0.15, -0.36, -0.2], d: { thumb: [0.1, 0, 0.2, 0.2], index: [0.25, 0, 0.35, 0.2], middle: [0.35, 0, 0.45, 0.25], ring: [0.42, 0, 0.5, 0.3], pinky: [0.5, 0, 0.55, 0.3] } }; // la izquierda, suelta, mientras se gira la pistola con la otra
 const BOMBA = 0.7, BOMBEO = [[0.17, 'bombaA', [0.35, 0.55]], [0.4, 'bombaC', [-0.45, -0.7]]]; // la escopeta tras cada tiro: cuándo tira y cuándo empuja
+/** El golpe con el arma: se recoge, sale por delante cruzándose y vuelve. [s, x, y, z, cabeceo, giro, alabeo] para arma larga y para pistola. */
+const PEGA = 0.56, GOLPE_L = [[0, 0, 0, 0, 0, 0, 0], [0.08, 0.05, -0.01, 0.07, 0.1, -0.25, -0.12], [0.16, -0.07, 0.045, -0.17, 0.22, 0.62, 0.42], [0.24, -0.08, 0.03, -0.13, 0.16, 0.66, 0.46], [0.56, 0, 0, 0, 0, 0, 0]], GOLPE_C = [[0, 0, 0, 0, 0, 0, 0], [0.08, 0.045, 0.02, 0.09, 0.32, -0.12, -0.1], [0.16, -0.055, 0.02, -0.2, -0.1, 0.2, 0.3], [0.24, -0.06, -0.01, -0.15, -0.2, 0.22, 0.34], [0.56, 0, 0, 0, 0, 0, 0]];
+const golpea = (t, L) => { let i = 0; while (i < L.length - 2 && t > L[i + 1][0]) i++; const a = L[i], b = L[i + 1], w = sm(t, a[0], b[0]); return a.slice(1).map((v, k) => lerp(v, b[k + 1], w)); };
 const FUEGO = 0.045, bomba = (t) => sm(t, 0.17, 0.33) * (1 - sm(t, 0.38, 0.53));
 export class Arma {
   constructor(entorno, tela) {
@@ -90,7 +93,7 @@ export class Arma {
   /** El arma en la mano, como nueva. */
   reset() { this.obj.estado = nuevo(this.tipo).estado; Object.assign(this, this.obj.estado); this.quieta(); }
   quieta() {
-    Object.assign(this, { accion: null, pide: null, sacando: false, ipU: null, antes: '', t: 0, mira: 0, vMira: 0, encarada: false, carrera: 0, espera: 0, corr: 0, baja: 0, tCz: 9, echada: true, gat: 0, tFuego: 0, dispersion: 0, retraida: 0, guardada: 1, dedo: 0, tBomba: 0, libre: 0, rx: 0, ry: 0, zoom: 0, foco: 0, lev: 0, hecho: {} });
+    Object.assign(this, { accion: null, pide: null, sacando: false, ipU: null, antes: '', t: 0, mira: 0, vMira: 0, encarada: false, carrera: 0, espera: 0, corr: 0, baja: 0, tCz: 9, echada: true, gat: 0, tFuego: 0, dispersion: 0, retraida: 0, guardada: 1, dedo: 0, tBomba: 0, tPega: 0, rapida: false, libre: 0, rx: 0, ry: 0, zoom: 0, foco: 0, lev: 0, hecho: {} });
     // Masa de la pistola: se retrasa al girar, se inclina al arrancar y al frenar, y golpea al disparar
     const F = this.cfg.fusil; this.m = { gx: new Muelle(F ? 92 : 120, F ? 12 : 13), gy: new Muelle(F ? 92 : 120, F ? 12 : 13), px: new Muelle(95, 12), py: new Muelle(110, 12), pz: new Muelle(260, 21), rx: new Muelle(210, 17), ry: new Muelle(190, 17), rz: new Muelle(150, 13), pv: new Muelle(F ? 46 : 60, F ? 6.4 : 7) };
     this.camM = { cab: new Muelle(150, 13), alab: new Muelle(130, 12) }; this.camA = { cab: 0, giro: 0, alab: 0 };
@@ -128,8 +131,13 @@ export class Arma {
     else {
     const mejor = chaleco.filter((c) => c.id === this.cfg.mag && c.balas > 0).sort((a, b) => b.balas - a.balas)[0];
     if (!mejor) return `No te quedan cargadores con balas para ${this.cfg.nombre}`; if (this.cargadorFuera) { this.acaba = true; this.luego = chaleco; return null; } this.nuevo = mejor; } this.cancelar(true); this.luego = null;
-    this.vacia = !this.recamara; this.accion = 'recarga'; this.pista = this.vacia ? 'vacia' : 'tactica'; this.clip = new Recarga(this, this.pista); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.chaleco = chaleco; this.libre = 0; return null;
+    this.vacia = !this.recamara; this.accion = 'recarga'; this.rapida = false; this.pista = this.vacia ? 'vacia' : 'tactica'; this.clip = new Recarga(this, this.pista); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.chaleco = chaleco; this.libre = 0; return null;
   }
+
+  /** Otra vez «recargar» nada más empezar: va más deprisa y el cargador viejo se tira, con las balas que tenga. */
+  deprisa() { if (this.accion !== 'recarga' || this.cfg.tubo || this.rapida || this.t > 0.6 || this.vacia) return false; this.rapida = true; return true; }
+  /** Culatazo. Devuelve false si no se puede. */
+  pega() { if (!this.obj || this.accion === 'recarga' || this.pide || this.tPega > 0 || this.guardada > 0.2 || this.tBomba > 0) return false; this.cancelar(true); this.tPega = PEGA; this.espera = Math.max(this.espera, PEGA * 0.85); S.recarga('ropa', 0.7, !!this.cfg.fusil); return true; }
 
   inspeccionar() { if (!this.obj || this.accion || this.pide) return false; this.accion = 'mirar'; this.pista = 'mirar'; this.clip = new Recarga(this, 'mirar'); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.rx = this.ry = this.zoom = 0; this.acaba = false; this.luego = null; return true; }
   /** Inspeccionando, con el cargador en la mano. */
@@ -154,7 +162,7 @@ export class Arma {
     const m = this.m, ap = (v, o, k) => lerp(v, o, 1 - Math.exp(-k * dt)); this.espera -= dt; this.tFuego -= dt; this.dispersion = Math.max(0, this.dispersion - dt * 2.6);
     if (this.accion === 'mirar' && (e.apuntando || e.corriendo || e.oculta)) this.cancelar(e.oculta);
     const act = this.accion; { // encarar: el arma arranca con su peso, llega deprisa y se asienta contra la cara
-      const o = e.apuntando && !act && !e.pared && !this.pide ? 1 : 0, w = this.cfg.encara, j = this.mira - o, q = this.vMira + j * w, x = Math.exp(-w * dt), antes = this.mira; this.mira = lim(o + (j + q * dt) * x, 0, 1); this.vMira = (this.vMira - q * w * dt) * x;
+      const o = e.apuntando && !act && !e.pared && !this.pide && !(this.tPega > 0.1) ? 1 : 0, w = this.cfg.encara, j = this.mira - o, q = this.vMira + j * w, x = Math.exp(-w * dt), antes = this.mira; this.mira = lim(o + (j + q * dt) * x, 0, 1); this.vMira = (this.vMira - q * w * dt) * x;
       if (o && antes < 0.9 && this.mira >= 0.9) { m.pz.v += this.cfg.fusil ? 0.09 : 0.05; m.rz.v += 0.12; } if (!!o !== this.encarada) { this.encarada = !!o; if (!act && this.obj && this.guardada < 0.2) S.recarga('ropa', 0.22, !!this.cfg.fusil); }
     } { // arrancar y parar: el arma se queda atrás al salir y se va hacia delante al frenar
       const o = e.corriendo && !act ? 1 : 0; if (o !== this.corria) { if (this.corria !== undefined && this.guardada < 0.2 && !act) { const F = this.cfg.fusil ? 1 : 0.75; if (o) { m.pz.v += 0.34 * F; m.py.v -= 0.26 * F; m.rx.v += 0.5 * F; m.rz.v -= 0.7 * F; S.recarga('ropa', 0.25, !!this.cfg.fusil); } else if (!e.gatillo) { m.pz.v -= 0.4 * F; m.py.v -= 0.22 * F; m.rx.v -= 0.9 * F; m.rz.v += 0.6 * F; } } this.corria = o; }
@@ -165,7 +173,7 @@ export class Arma {
     const mi = this.mira, t = performance.now() / 1000, PO = this.PO;
 
     // --- acción en curso ---
-    let peso = 0; const u = (this.t += act ? dt * (act === 'recarga' ? this.prisa : !this.acaba ? 1 : this.t > this.clip.G.espera[0] && this.t < this.clip.G.espera[1] ? 9 : 2.3) : 0);
+    let peso = 0; const u = (this.t += act ? dt * (act === 'recarga' ? this.prisa * (this.rapida ? 1.38 : 1) : !this.acaba ? 1 : this.t > this.clip.G.espera[0] && this.t < this.clip.G.espera[1] ? 9 : 2.3) : 0);
     if (act === 'recarga') {
       peso = 1; for (let i = 0; i < this.clip.ev.length; i++) if (u > this.clip.ev[i].t) this.una(i, true, () => this.suceso(this.clip.ev[i], e));
     } else if (act === 'mirar') {
@@ -191,6 +199,7 @@ export class Arma {
     this.obtura = cu ? 1 / 42 * cu.w : act === 'recarga' ? 1 / 75 : act === 'mirar' ? 1 / 100 : g > 0.02 && g < 0.98 ? 1 / 80 : 0; // cuánto se arrastra la imagen de lo que va en las manos
     { const q = cu ? cu.cam : rec ? suave(this.clip.cam, u, (this.pc ??= [])) : [0, 0, 0], C = this.camA, w = ap(0, 1, 26); this.camM.cab.tick(0, dt); this.camM.alab.tick(0, dt); C.x = lerp(C.x ?? 0, q[0], w); C.y = lerp(C.y ?? 0, q[1], w); C.z = lerp(C.z ?? 0, q[2], w); C.cab = C.x + this.camM.cab.x; C.giro = C.y; C.alab = C.z + this.camM.alab.x; }
 
+    if (this.tPega > 0) { this.tPega = Math.max(0, this.tPega - dt); const q = golpea(PEGA - this.tPega, this.cfg.fusil ? GOLPE_L : GOLPE_C); p.x += q[0]; p.y += q[1]; p.z += q[2]; r.x += q[3]; r.y += q[4]; r.z += q[5]; }
     // --- peso e inercia ---
     const zo = this.zoomA = ap(this.zoomA, this.cfg.optica ? this.aumento : 1, 13), s = (1 - mi * 0.72) * lerp(1, zo ** -0.8, mi), // con aumento, el arma se deja llevar menos al girar
        vv = Math.min(1.5, e.vel / 3.2) * (1 - (rec ? 0.25 : a * 0.6)), ax = lim(e.acel.x, -30, 30), az = lim(e.acel.z, -30, 30), libre = this.libre ? 0 : 1;
@@ -200,7 +209,7 @@ export class Arma {
     m.pv.tick((0.19 * Math.tanh(((e.vGiro || 0) * libre) / 4.2) * (1 - mi * 0.94) + (lim(-ax * 0.0024, -0.05, 0.05) - lim((e.deLado || 0) * 0.011, -0.034, 0.034)) * (1 - mi * 0.86)) * (1 - a * 0.7), dt);
     const f = e.fase; if (c > 0.01) { const w = c * Math.min(1.1, e.vel / 4.6), z = zancada(f, this.cfg.fusil), n = Math.floor(f / Math.PI); p.x += z[0] * w; p.y += z[1] * w; p.z += z[2] * w; r.x += z[3] * w; r.y += z[4] * w; r.z += z[5] * w;
       if (n !== this.pisada && c > 0.5 && e.vel > 2.5) { const d = n % 2 ? -1 : 1, q = d > 0 ? 1 : 0.82; m.py.v -= 0.13 * q; m.rx.v -= 0.3 * q; m.rz.v += 0.22 * d; } this.pisada = n; } // cada pisada llega al arma como un golpe seco
-    const bam = 0.55 * vv * (1 - mi * 0.64) * (1 - c), /* andando el arma va estable: casi todo el paso lo absorben los brazos */ tb = (0.0011 + e.temblor * 0.004 + e.cansancio * 0.0035) * (1 - mi * 0.35), resp = (this.resp += dt * 1.55 * (1 + e.cansancio * 1.6)); // fase acumulada: ver jugador.js
+    const bam = 0.55 * vv * (1 - mi * 0.64) * (1 - c), /* andando el arma va estable: casi todo el paso lo absorben los brazos */ tb = (0.0011 + e.temblor * 0.004 + e.cansancio * 0.0035) * (1 - mi * 0.35) * (1 - 0.88 * (e.firme || 0)), resp = (this.resp += dt * 1.55 * (1 + e.cansancio * 1.6)); // fase acumulada: ver jugador.js
     p.x += Math.sin(f) * 0.0105 * bam + m.px.x + m.gy.x * 0.16 + (Math.sin(t * 1.13) + Math.sin(t * 2.31 + 1) * 0.5) * tb;
     p.y += -Math.abs(Math.cos(f)) * 0.011 * bam + 0.005 * bam + m.py.x - m.gx.x * 0.1 + (Math.sin(resp) + Math.sin(t * 2.87) * 0.35) * tb * 1.2 - this.retraida * 0.09;
     const kk = this.k; for (const i in kk) kk[i].tick(0, dt);
@@ -256,7 +265,7 @@ export class Arma {
     // --- luz: el sol y el cielo giran con la cámara; bajo techo hay menos ---
     const inv = e.camQ.clone().invert(); this.lev = ap(this.lev, e.luz, 5); this.sol.position.set(72, 62, 62).normalize().applyQuaternion(inv).multiplyScalar(3); this.noche ??= { c: new THREE.Color(0.1, 0.13, 0.2), d: new V(0.6, 0.6, 0.5) }; if (e.lz) { const k = 1 - Math.exp(-dt * 5), [r, g, b] = e.lz.c; this.noche.c.r += (r - this.noche.c.r) * k; this.noche.c.g += (g - this.noche.c.g) * k; this.noche.c.b += (b - this.noche.c.b) * k; this.noche.d.lerp(A1.set(...e.lz.d), k); }
     this.sol.position.copy(this.noche.d).addScaledVector(A2.set(0, 1, 0), 0.25).normalize().applyQuaternion(inv).multiplyScalar(3); this.sol.color.copy(this.noche.c); this.sol.intensity = 1.5; this.relleno.color.setRGB(0.42 + this.noche.c.r * 0.5, 0.55 + this.noche.c.g * 0.5, 0.8 + this.noche.c.b * 0.5); this.relleno.intensity = 0.17; this.escena.environmentIntensity = 1.1; this.escena.environmentRotation.setFromQuaternion(inv);
-    this.bocaPos.copy(this.pist.boca).applyMatrix4(A); this.fuego.visible = this.tFuego > 0; this.fuego.material.uniforms.q.value = lim(1 - this.tFuego / FUEGO, 0, 1); this.fuego.position.copy(this.bocaPos); this.luz.position.copy(this.bocaPos); this.luz.intensity = Math.max(0, this.tFuego / FUEGO) * 3 * this.cfg.fuego.luz;
+    this.bocaPos.copy(this.pist.boca).applyMatrix4(A); this.fuego.visible = this.tFuego > 0; this.fuego.material.uniforms.q.value = lim(1 - this.tFuego / FUEGO, 0, 1); this.fuego.position.copy(this.bocaPos); this.luz.position.copy(this.bocaPos); this.pist.adornos?.paso(dt, e.camQ, e.camP); this.luz.intensity = Math.max(0, this.tFuego / FUEGO) * 3 * this.cfg.fuego.luz;
   }
 
   /** Deja preparada la óptica: dónde está el ojo respecto al ocular y qué tiene que pintar la segunda cámara. */
@@ -271,7 +280,7 @@ export class Arma {
 
   encajar(e) {
     this.enMano.visible = false; this.pist.cargador.visible = true;
-    const viejo = this.cargador; this.chaleco.cambia(this.nuevo, viejo?.balas > 0 ? viejo : null); if (viejo && !viejo.balas) e.sueltaCargador?.(viejo); this.cargador = this.nuevo;
+    const viejo = this.cargador; const tira = viejo && (this.rapida || !viejo.balas); this.chaleco.cambia(this.nuevo, viejo && !tira ? viejo : null); if (tira) e.sueltaCargador?.(viejo); this.cargador = this.nuevo;
   }
 }
 const mix = (a, b, t, arco = 0) => { const p = new V(), q = new Q(), s = new V(), p2 = new V(), q2 = new Q(); a.decompose(p, q, s); b.decompose(p2, q2, s); p.lerp(p2, t); p.x -= Math.sin(t * Math.PI) * arco; return new M4().compose(p, q.slerp(q2, t), UNO); };

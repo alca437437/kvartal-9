@@ -21,11 +21,11 @@ export const BARRIOS = {
 /** Paradas. `panel` = se abre con las baldas de la tienda; `bg` = el rótulo; `gratis` = cuántas cosas te llevas; `vende` = compran lo tuyo; `servicios` = médico y cambio de género. */
 export const PARADAS = {
   tienda: { nombre: 'Tienda', ayuda: 'De todo un poco, y médico. Compran lo que lleves', panel: { bg: 'Клек шоп', vende: true, servicios: true } },
-  atajo: { nombre: 'Atajo', ayuda: 'Sigues sin pararte: dos soldados menos en la ronda que viene, y se paga una cuarta parte más. Pasa un trineo que puede llevar cosas a tu sótano', trineo: true },
+  atajo: { nombre: 'Atajo', ayuda: 'Sigues sin pararte: dos soldados menos en la ronda que viene, y se paga una cuarta parte más. Pasa un trineo que puede llevar cosas a tu casa', trineo: true },
   armero: { nombre: 'Armero', ayuda: 'Todas las armas que haya, balas y piezas, un 15 % más baratas que en la tienda', panel: { bg: 'Оръжейник', vende: true, rebaja: 0.85 } },
   taller: { nombre: 'Taller', ayuda: 'Te hacen gratis una mejora de tres', panel: { bg: 'Работилница', gratis: 1, vende: false } },
   alijo: { nombre: 'Alijo', ayuda: 'Un trastero con cosas escondidas. Te llevas dos', panel: { bg: 'Склад', gratis: 2, vende: false } },
-  refugio: { nombre: 'Refugio', ayuda: 'Un piso con la estufa encendida: descansar, llenar los cargadores o escuchar la radio. Desde aquí se pueden mandar cosas a tu sótano', suceso: true, trineo: true },
+  refugio: { nombre: 'Refugio', ayuda: 'Un piso con la estufa encendida: descansar, llenar los cargadores o escuchar la radio. Desde aquí se pueden mandar cosas a tu casa', suceso: true, trineo: true },
   incognita: { nombre: 'Portal abierto', ayuda: 'No se sabe qué hay dentro', suceso: true },
 };
 export const PREMIO = { nombre: 'Lo que guardaban', panel: { bg: 'Трофеи', gratis: 1, vende: false } };

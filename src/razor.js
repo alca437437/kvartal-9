@@ -1,6 +1,7 @@
 // Vortex Razor HD Gen II 1-6x24, la misma de Tarkov, con montura Geissele de 30 mm. Hecha aquí con las medidas del fabricante: 256,5 mm de largo,
 // tubo de 30 mm, 24 mm de objetivo y unos 10 cm de distancia al ojo. Lo que se ve por el tubo lo pinta una segunda cámara (Bodycam.visor, en bodycam.js).
 import * as THREE from 'three';
+import { pintable } from './pinturas.js';
 import { gasta, malla, caja, conUV, torno, cil, estriado, tornillo } from './piezas.js';
 
 const V = THREE.Vector3, V2 = THREE.Vector2, LARGO = 0.2565, ATRAS = 0.105; // ATRAS = z del borde del ocular en el arma
@@ -66,7 +67,7 @@ function montura(N, M, alto, padre) { // y = 0 en el raíl; alto = hasta el eje 
 let mat;
 export function razor(M, RAIL, OPT) {
   const S = (o) => new THREE.MeshStandardMaterial({ bumpMap: M.grano, bumpScale: 0.35, ...o }), g = new THREE.Group();
-  mat ??= { bronce: gasta(S({ color: 0x5a463b, roughness: 0.48, metalness: 0.6 }), [0.30, 0.25, 0.22], 1, 0.38), negro: gasta(S({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.55 }), [0.2, 0.2, 0.21], 1, 0.35), oscuro: S({ color: 0x4a382f, roughness: 0.55, metalness: 0.55 }), cristal: new THREE.MeshStandardMaterial({ color: 0x3c5a44, metalness: 1, roughness: 0.07, envMapIntensity: 1.1 }) };
+  mat ??= { bronce: gasta(S({ color: 0x5a463b, roughness: 0.48, metalness: 0.6 }), [0.30, 0.25, 0.22], 1, 0.38), negro: gasta(S({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.55 }), [0.2, 0.2, 0.21], 1, 0.35), oscuro: S({ color: 0x4a382f, roughness: 0.55, metalness: 0.55 }), cristal: new THREE.MeshStandardMaterial({ color: 0x3c5a44, metalness: 1, roughness: 0.07, envMapIntensity: 1.1 }) }; pintable(mat.bronce, 'm4a4', 0.066); pintable(mat.oscuro, 'm4a4', 0.045);
   const B = mat.bronce, t = new THREE.Group(); t.position.set(0, OPT, ATRAS); g.add(t); // t: origen en el borde del ocular, delante = -z
   // ocular: borde estriado, cuerpo, anillo de aumentos y cono hasta el tubo
   torno([[0.0060, 0.0170], [0.0041, 0.0197], [0.0036, 0.0199], [0.0004, 0.0207]], M.hueco, 0, 0, 0, t, 72); torno([[0.0004, 0.0207], [0, 0.0211], [0.0002, 0.0219], [0.0016, 0.0228], [0.0028, 0.0229]], B, 0, 0, 0, t, 72);

@@ -27,7 +27,7 @@ export class Jugador {
     if (sigue) for (const z of Object.values(this.salud.z)) z.leve = z.grave = false;
     this.pos.set(e.x, 0, e.z);
     Object.assign(this, { giro: e.giro, cabeceo: 0, cGiro: e.giro, cCab: 0, vx: 0, vz: 0, vy: 0, suelo: true, tSuelo: 1, alto: OJOS.pie, aire: 100, sinAire: false, fase: 0, dist: 0, ruido: 0, sacX: 0, sacG: 0, pend: { x: 0, y: 0 }, tTiro: 9, saltos: 0, saltoPedido: 9, tCambio: 0, ladoAntes: 0, resp: 0,
-      salud: sigue ? this.salud : new Salud(), inv: sigue ? this.inv : new Inventario(pistola, fusil), alivio: sigue ? this.alivio : 0, pulso: sigue ? this.pulso : 1, cura: null, bajas: 0, disparos: 0, aciertos: 0, corriendo: false, vel: 0, acel: { x: 0, z: 0 } });
+      salud: sigue ? this.salud : new Salud(), inv: sigue ? this.inv : new Inventario(pistola, fusil), alivio: sigue ? this.alivio : 0, pulso: sigue ? this.pulso : 1, cura: null, bajas: 0, disparos: 0, aciertos: 0, corriendo: false, vel: 0, acel: { x: 0, z: 0 }, agobio: 0, firme: 0, aguanta: false });
     this.asomo = new Muelle(105, 18); // casi sin rebote y con masa: tarda unas tres décimas en salir
     this.cadera = new Muelle(196, 28); this.cadera.x = OJOS.pie;
     this.falta = { x: new Muelle(...BLANDO), y: new Muelle(...BLANDO), z: new Muelle(...BLANDO) }; // metros que les faltan a los ojos para llegar al cuerpo
@@ -122,6 +122,9 @@ export class Jugador {
       if (this.cura.carga) this.cargando(); else if (this.cura.t >= this.cura.def.tiempo) { const { o, def } = this.cura, txt = sal.curar(o, def); this.cura = null; if (txt) aviso(txt); if (o.carga === undefined || o.carga <= 0) this.inv.saca(o); }
     }
     sal.tick(dt);
+    // apuntando y quieto de piernas, correr es aguantar la respiración: el pulso casi desaparece mientras quede aire. Al soltarla se jadea un momento
+    { const q = tec.apunta && tec.has('ShiftLeft') && !this.sinAire && !this.cura && this.suelo && !arma.ocupada && this.aire > (this.aguanta ? 0 : 22); if (q !== !!this.aguanta) { this.aguanta = q; S.aliento(q ? 'toma' : this.aire < 30 ? 'jadea' : 'suelta'); } if (q) { this.aire -= dt * (mueve ? 34 : 24) + dt * (mueve ? 9 : 16); if (this.aire <= 0) { this.aire = 0; this.sinAire = true; } } this.firme = lerp(this.firme || 0, q ? 1 : 0, 1 - Math.exp(-(q ? 9 : 5) * dt)); }
+    this.agobio = Math.max(0, (this.agobio || 0) - dt * (0.16 + 0.5 * (this.agobio || 0)));
     // Retroceso: cada bala sube lo mismo, repartido en unas centésimas. Al soltar el gatillo baja algo más de la mitad (menos lo que ya hayas corregido tú)
     { const w = 1 - Math.exp(-38 * dt), y = this.pend.y * w, x = this.pend.x * w; this.pend.y -= y; this.pend.x -= x; this.cabeceo += y; this.sacX += y; this.giro += x; this.sacG += x; this.tTiro -= dt; }
     const q = this.tTiro > 0 ? 0 : 1 - Math.exp(-7 * dt), rr = this.sacX * q; this.sacX -= rr; this.cabeceo = lim(this.cabeceo - rr * 0.55, -1.45, 1.45); { const g = this.tTiro > 0 ? 0 : this.sacG * (1 - Math.exp(-11 * dt)); this.sacG -= g; this.giro -= g * 0.55; } // de lado vuelve antes que de arriba
@@ -134,6 +137,8 @@ export class Jugador {
     const C = this.c, a = this.acel; this.g.cab.tick(0, dt); this.g.alab.tick(0, dt); C.y.tick(0, dt); C.x.tick(lim(-a.x * 0.0009, -0.03, 0.03), dt); C.cab.tick(lim(a.z * 0.0011, -0.035, 0.035), dt); C.giro.tick(0, dt); C.alab.tick(lim(-a.x * 0.0018, -0.045, 0.045) + lim(this.vGiro * 0.0085, -0.034, 0.034) * (1 - m * 0.6) - lateral * 0.01 * (this.suelo ? 1 : 0.4), dt);
   }
 
+  /** Una bala que ha pasado cerca: te encoge y te enturbia la vista un par de segundos. */
+  agobia(k) { this.agobio = Math.min(1, (this.agobio || 0) + k); this.c.cab.v -= 0.5 * k; this.c.alab.v += (Math.random() - 0.5) * 1.6 * k; this.c.y.v -= 0.25 * k; }
   retrocede(y, x, cadencia) { this.pend.y += y; this.pend.x += x; this.tTiro = cadencia * 1.6; }
   tiro(f) { this.g.cab.v += 0.38 * f; this.g.alab.v += (Math.random() - 0.35) * 0.8 * f; }
   sacudir(f) { const r = () => Math.random() - 0.5; this.c.cab.v += 0.36 * f; this.c.giro.v += r() * 0.4 * f; this.c.alab.v += r() * 0.75 * f; this.c.y.v += 0.06 * f; }
@@ -141,7 +146,7 @@ export class Jugador {
   /** `A` = lo que añade a la cámara la animación en curso (recargar, curarse). */
   camara(cam, A = NADA) {
     const am = this.suelo ? Math.min(1.4, this.vel / 3.6) : 0.1, s = Math.sin(this.cGiro), c = Math.cos(this.cGiro), l = this.lado * MOV.asomo, C = this.c, e = this.efecto, t = performance.now() / 1000, can = 1 - this.aire / 100, f = this.fase, L = this.falta, R = (this.corre || 0) * (this.suelo ? 1 : 0.2), zan = Math.sin(f - 0.35) + 0.16 * Math.sin(f * 0.31);
-    const pulso = (0.0016 + can * 0.0035) * e, lx = l + C.x.x * e + Math.sin(f) * (0.025 + 0.012 * R) * am * e; // respiración y pulso, nunca quieta del todo
+    const pulso = (0.0016 + can * 0.0035) * e * (1 - 0.85 * (this.firme || 0)), lx = l + C.x.x * e + Math.sin(f) * (0.025 + 0.012 * R) * am * e; // respiración y pulso, nunca quieta del todo
     this.ojo.set(this.pos.x + L.x.x + c * lx, this.pos.y + L.y.x + this.alto - Math.abs(this.lado) * 0.085 + C.y.x * e + Math.abs(Math.sin(f)) * (0.028 + 0.012 * e) * am - Math.cos(2 * f - 0.5) * 0.013 * R * e + Math.sin(this.resp) * (0.003 + can * 0.007) * e, this.pos.z + L.z.x - s * lx); cam.position.copy(this.ojo);
     cam.rotation.set(this.cCab + A.cab + (C.cab.x + this.g.cab.x + Math.sin(t * 1.27) * pulso + Math.sin(t * 3.1 + 2) * pulso * 0.4 + Math.sin(f * 2 + 0.6) * (0.0062 + 0.0045 * R) * am - 0.02 * R) * e, this.cGiro + A.giro + (C.giro.x + Math.sin(t * 0.83 + 1) * pulso * 1.1 + Math.sin(t * 2.6) * pulso * 0.4 + Math.sin(f) * (0.0078 + 0.0085 * R) * am) * e, -this.lado * 0.115 + A.alab + (C.alab.x + this.g.alab.x + zan * (0.0135 + 0.0095 * R) * am + Math.sin(t * 0.61) * pulso * 1.3) * e, 'YXZ');
     cam.updateMatrixWorld(true); this.dir.set(-Math.sin(this.giro) * Math.cos(this.cabeceo), Math.sin(this.cabeceo), -Math.cos(this.giro) * Math.cos(this.cabeceo));

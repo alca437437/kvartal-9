@@ -12,16 +12,17 @@ const CAPAS = [
   { n: 12000, caja: [46, 1.15, 46], tam: [0.007, 0.018], op: 0.75, cerca: [0.8, 2.4], lejos: [14, 22], suelo: 1 },
 ];
 // velos de ventisca: láminas grandes y muy tenues, con el dibujo del aire dentro. A ras de suelo alrededor de la cámara, y colgando de las cornisas
-const VELO = `varying vec2 v; varying vec4 c; varying vec3 sm; uniform float t;
-  float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float rd(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
-  void main(){ vec2 q=vec2(v.x*sm.y*.55-t*sm.z,v.y*sm.x*3.2); float n=rd(q+sm.x*7.)*.55+rd(q*vec2(2.3,2.1)+3.)*.3+rd(q*vec2(5.1,4.3))*.15, b=smoothstep(0.,.28,v.x)*smoothstep(1.,.45,v.x)*smoothstep(1.,.25,abs(v.y*2.-1.)); float a=c.a*b*smoothstep(.36,.78,n); if(a<.004) discard; gl_FragColor=vec4(c.rgb,a); }`;
+const VELO = `varying vec2 v; varying vec4 c; varying vec3 sm; uniform float pasa;
+  float h2(vec2 p){ p=mod(p,289.); return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float rd(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
+  void main(){ vec2 q=vec2(v.x*sm.y*.55-pasa*(1.+.25*sm.x),v.y*sm.x*3.2); float n=rd(q+sm.x*7.)*.55+rd(q*vec2(2.3,2.1)+3.)*.3+rd(q*vec2(5.1,4.3))*.15, b=smoothstep(0.,.28,v.x)*smoothstep(1.,.45,v.x)*smoothstep(1.,.25,abs(v.y*2.-1.)); float a=c.a*b*smoothstep(.36,.78,n); if(a<.004) discard; gl_FragColor=vec4(c.rgb,a); }`;
 // A qué altura del MUNDO va la ventisca rasante: la calle está en 0 y, si debajo hay una cubierta y se mira desde más arriba, encima de ella. Nunca a la altura del jugador: subiría con él por las escaleras. -10 = bajo techo.
-const BASE = `float base(vec2 p){ for(int i=0;i<10;i++){ vec2 z=p-tA[i].xy, l=vec2(z.x*tA[i].z-z.y*tA[i].w,z.x*tA[i].w+z.y*tA[i].z); if(abs(l.x)<tB[i].x&&abs(l.y)<tB[i].y) return cam.y>tB[i].z+.3?tB[i].z+.27:-10.; } return .03; }`;
+const BASE = `float base(vec2 p){ for(int i=0;i<10;i++){ vec2 z=p-tA[i].xy, l=vec2(z.x*tA[i].z-z.y*tA[i].w,z.x*tA[i].w+z.y*tA[i].z); if(abs(l.x)<tB[i].x&&abs(l.y)<tB[i].y) return cam.y>tB[i].z+.3?tB[i].z+.27:-10.; } return .03; }
+  float borde(vec2 p){ float d=9.; for(int i=0;i<10;i++){ vec2 z=p-tA[i].xy, l=abs(vec2(z.x*tA[i].z-z.y*tA[i].w,z.x*tA[i].w+z.y*tA[i].z))-tB[i].xy; d=min(d,abs(length(max(l,0.))+min(max(l.x,l.y),0.))); } return d; }`; // metros hasta el borde de techo más cercano
 export const NIVEL = [0.25, 0.6, 1]; // cuánta nieve según el ajuste del menú
 
 export class Nieve {
   constructor(escena, uTecho) {
-    this.u = { ...LZ, ...HAZ, ...uTecho, cam: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3() }, viento: { value: new THREE.Vector3() }, corre: { value: new THREE.Vector3() }, t: { value: 0 }, asp: { value: 1.78 }, px: { value: 1 / 900 }, racha: { value: 0.5 } };
+    this.u = { ...LZ, ...HAZ, ...uTecho, cam: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3() }, viento: { value: new THREE.Vector3() }, corre: { value: new THREE.Vector3() }, t: { value: 0 }, pasa: { value: 0 }, asp: { value: 1.78 }, px: { value: 1 / 900 }, racha: { value: 0.5 } };
     this.g = new THREE.Group(); this.g.name = 'nevada'; this.capas = CAPAS.map((c) => {
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
       const p = new Float32Array(c.n * 4); for (let i = 0; i < p.length; i++) p[i] = Math.random(); g.setAttribute('copo', new THREE.InstancedBufferAttribute(p, 4)); g.instanceCount = c.n;
@@ -62,7 +63,7 @@ export class Nieve {
           #ifdef CORNISA
             o=copo.xyz; tam=vec2(3.5+4.*copo.w,1.1+1.1*fract(s)); a=.34*smoothstep(.25,.85,racha+.25*sin(t*.7+s)); vec3 fin=w*tam.x+vec3(0.,-.16*tam.x,0.); float dc=distance(o,cam); a*=smoothstep(95.,60.,dc)*smoothstep(3.,8.,dc);
           #else
-            o=copo.xyz*L+corre*1.25; o.xz=mod(o.xz-cam.xz,L)-L*.5+cam.xz; float b0=base(o.xz); o.y=b0+.03; tam=vec2(5.+5.*copo.w,.45+.75*fract(s)); a=.30*smoothstep(.2,.8,racha+.3*sin(t*.5+s)); vec3 fin=w*tam.x; float dc=distance(o.xz,cam.xz); a*=smoothstep(31.,20.,dc)*smoothstep(2.5,7.,dc); if(b0<-9.||abs(base(o.xz+fin.xz)-b0)>.1) a=0.; /* ni bajo techo ni con un pie en la calle y otro en una cubierta */ { vec2 me=o.xz+fin.xz*.5-cam.xz; a*=smoothstep(.10,.34,abs(me.x*w.z-me.y*w.x)/max(length(me),1.)); } /* de canto sería una raya */
+            o=copo.xyz*L+corre*1.25; o.xz=mod(o.xz-cam.xz,L)-L*.5+cam.xz; float b0=base(o.xz); o.y=b0+.03; tam=vec2(5.+5.*copo.w,.45+.75*fract(s)); a=.30*smoothstep(.2,.8,racha+.3*sin(t*.5+s)); vec3 fin=w*tam.x; float dc=distance(o.xz,cam.xz); a*=smoothstep(31.,20.,dc)*smoothstep(2.5,7.,dc); if(b0<-9.||abs(base(o.xz+fin.xz)-b0)>.1||abs(base(o.xz+fin.xz*.5)-b0)>.1) a=0.; else a*=smoothstep(0.,1.6,min(borde(o.xz),min(borde(o.xz+fin.xz*.5),borde(o.xz+fin.xz)))); /* ni bajo techo ni con un pie en la calle y otro en una cubierta */ { vec2 me=o.xz+fin.xz*.5-cam.xz; a*=smoothstep(.10,.34,abs(me.x*w.z-me.y*w.x)/max(length(me),1.)); } /* de canto sería una raya */
           #endif
           if(a<.004){ gl_Position=vec4(2.,2.,2.,1.); return; } vec3 q=o+fin*v.x;
           #ifdef CORNISA
@@ -70,7 +71,7 @@ export class Nieve {
           #else
             q.y+=v.y*tam.y;
           #endif
-          sm=vec3(copo.w,tam.x,1.6+1.2*racha); c=vec4(vec3(.10,.118,.155)+lzLuz(q)*.55,a); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }` }));
+          sm=vec3(copo.w,tam.x,0.); c=vec4(vec3(.10,.118,.155)+lzLuz(q)*.55,a); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }` }));
     m.frustumCulled = false; m.renderOrder = 5; m.userData.n = n; m.visible = this.nivel !== 0; this.g.add(m); return m;
   }
   /** Al cambiar de barrio: la nieve que el viento arranca de las azoteas. cajas = volúmenes de los bloques. */
@@ -84,6 +85,7 @@ export class Nieve {
   static racha(t) { const a = 0.5 + 0.5 * Math.sin(t * 0.23 + 1.7 * Math.sin(t * 0.071)), b = 0.5 + 0.5 * Math.sin(t * 0.61 + 2 * Math.sin(t * 0.13)); return Math.min(1, a * a * 0.85 + b * b * 0.3); }
   tick(dt, cam, alto, asp) {
     const u = this.u, q = (u.racha.value += (Math.min(1, Nieve.racha((u.t.value += dt)) * this.sopla) - u.racha.value) * Math.min(1, dt * 2)), rumbo = 0.35 + 0.4 * Math.sin(u.t.value * 0.05), f = 0.8 + q * 4.6; u.viento.value.set(Math.cos(rumbo) * f, -1.15 - q * 0.5, Math.sin(rumbo) * f); u.corre.value.addScaledVector(u.viento.value, dt);
+    u.pasa.value += dt * (1.6 + 1.2 * q); // lo que ha corrido el dibujo de los velos. Se va sumando: con reloj × velocidad, cada cambio de la racha lo movía de golpe tantos metros como minutos llevaras jugando, y parpadeaba
     if (dt > 0 && this.antes.distanceToSquared(cam) < 4) u.vel.value.lerp(new THREE.Vector3().subVectors(cam, this.antes).divideScalar(dt), Math.min(1, dt * 14)); else u.vel.value.set(0, 0, 0); this.antes.copy(cam); u.cam.value.copy(cam); u.asp.value = asp; u.px.value = 1 / alto;
   }
 }

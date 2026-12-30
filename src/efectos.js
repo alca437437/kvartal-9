@@ -4,6 +4,7 @@ import { Trazadoras } from './trazadoras.js';
 import { casquillo } from './sonido.js';
 import { LZ, LEE } from './noche.js';
 import { Nieve } from './nieve.js';
+import { Sangre } from './sangre.js';
 
 const MAX = 1100, V = THREE.Vector3;
 /** Dibuja la marca de una bala. Grano propio, bordes rotos y sin círculos perfectos. */
@@ -18,6 +19,19 @@ function marca(k) {
   }
   x.putImageData(I, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+/** Marcas en paredes y suelo: lo que para las balas es una caja lisa, pero lo que se ve tiene cornisas y nieve hasta 11 cm por delante. La marca se compara 13 cm más cerca del ojo, sin moverse de su sitio en la pantalla. */
+function adelanta(m) { const a = m.onBeforeCompile, k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + 'delante'; m.onBeforeCompile = (s, r) => { a.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n{ float lj=length(mvPosition.xyz); gl_Position=projectionMatrix*vec4(mvPosition.xyz*(1.-min(.13/lj,.35)),1.); }'); }; }
+/** Cuatro salpicaduras distintas en una lámina: un centro irregular, gotas que se alejan con su cola y algún chorretón. */
+function manchon() {
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), az = (a, b) => a + Math.random() * (b - a);
+  for (let k = 0; k < 4; k++) { const cx = (k % 2 + 0.5) * N / 2, cy = ((k >> 1) + 0.5) * N / 2, R = N / 4; x.save(); x.beginPath(); x.rect(cx - R + 2, cy - R + 2, 2 * R - 4, 2 * R - 4); x.clip();
+    const gota = (gx, gy, r, a, l, al) => { x.save(); x.translate(gx, gy); x.rotate(a); x.fillStyle = `rgba(${az(104, 138) | 0},${az(6, 12) | 0},${az(5, 10) | 0},${al})`; x.beginPath(); for (let i = 0; i <= 14; i++) { const t = (i / 14) * 6.283, q = r * az(0.86, 1.12); x.lineTo(Math.cos(t) * q * (Math.cos(t) > 0 ? l : 1), Math.sin(t) * q); } x.fill(); x.restore(); };
+    const ab = az(0, 6.283), en = (d, a) => [cx + Math.cos(a) * d * (1 + 0.35 * Math.cos(a - ab)), cy + Math.sin(a) * d * (1 + 0.35 * Math.cos(a - ab))], campana = () => (Math.random() + Math.random() + Math.random()) / 3; // más hacia un lado: ninguna sale redonda
+    for (let i = 0; i < 240; i++) { const a = az(0, 6.283), d = R * 0.42 * Math.abs(campana() - 0.5) * 2, g = en(d, a); gota(...g, R * az(0.008, 0.045) * (1.1 - d / R), a, az(1, 1.6), az(0.3, 0.62)); } // el centro, a trozos y dejando ver la pared
+    for (let i = 0; i < 230; i++) { const a = az(0, 6.283), d = R * (0.12 + 0.56 * Math.random() ** 1.3), g = en(d, a); gota(...g, R * az(0.003, 0.017) * (1.3 - d / R), a, az(1, 3.6), az(0.5, 0.85)); }
+    x.restore(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
 let brillo = null; const mancha = () => (brillo ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [t, a] of [[0, 1], [0.08, 0.72], [0.22, 0.34], [0.45, 0.12], [0.72, 0.03], [1, 0]]) q.addColorStop(t, `rgba(255,255,255,${a})`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })());
 /** Las piezas de una bengala encendida en `p`. Está algo inclinada, como se clava a mano. */
 function bengala(p) {
@@ -30,7 +44,7 @@ export class Efectos {
   constructor(escena, techados = []) {
     this.escena = escena; this.techados = techados; this.tTecho = 0;
     // la nevada (nieve.js) y los techos bajo los que no nieva
-    this.uNieve = { alto: { value: 900 } }; this.uTecho = { tA: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 0)) }, tB: { value: Array.from({ length: 10 }, () => new V()) } }; this.nieve = new Nieve(escena, this.uTecho);
+    this.uNieve = { alto: { value: 900 } }; this.uTecho = { tA: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 0)) }, tB: { value: Array.from({ length: 10 }, () => new V()) } }; this.nieve = new Nieve(escena, this.uTecho); this.sangre = new Sangre(escena);
 
     // Partículas
     this.par = Array.from({ length: MAX }, () => ({ v: 0, vida: 0 })); this.ip = 0;
@@ -44,7 +58,8 @@ export class Efectos {
 
     // Agujeros de bala, uno por material: desconchón en el muro, chapa hundida con el borde pelado, madera astillada
     this.agujeros = Object.fromEntries(Object.entries({ hormigon: [0.17, 80, 1, 0], metal: [0.055, 40, 0.45, 0.6], madera: [0.12, 40, 1, 0] }).map(([k, [lado, n, roughness, metalness]]) => {
-      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(lado, lado), new THREE.MeshStandardMaterial({ map: marca(k), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness, metalness }), n); m.frustumCulled = false; escena.add(m); return [k, { m, n, i: 0 }]; }));
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(lado, lado), new THREE.MeshStandardMaterial({ map: marca(k), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness, metalness }), n); adelanta(m.material); m.frustumCulled = false; escena.add(m); return [k, { m, n, i: 0 }]; }));
+    { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: manchon(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, roughness: 0.32, metalness: 0 }), 48), g = m.geometry; m.frustumCulled = false; m.renderOrder = 1; g.setAttribute('cual', new THREE.InstancedBufferAttribute(new Float32Array(48), 1)); m.material.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cual;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x+mod(cual,2.))*.5,(uv.y+floor(cual*.5))*.5);'); }; adelanta(m.material); escena.add(m); this.sangres = { m, n: 48, i: 0 }; }
     this.limpiar();
 
     this.traz = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.011, 1), new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; escena.add(m); return { m, a: new V(), d: new V(), l: 0, s: 0 }; }); this.it = 0; /* las tuyas; las de los soldados, en trazadoras.js */ this.trazas = new Trazadoras(escena, this.nieve.u);
@@ -56,7 +71,7 @@ export class Efectos {
     this.luz = new THREE.PointLight(0xffb765, 0, 14, 1.6); escena.add(this.luz);
   }
 
-  limpiar() { for (const b of (this.ben ??= new Map()).values()) this.escena.remove(b.g); this.ben.clear(); for (const p of this.par || []) p.vida = 0; if (this.luz) this.luz.intensity = 0; this.trazas?.limpia(); const cero = new THREE.Matrix4().makeScale(0, 0, 0); for (const { m, n } of Object.values(this.agujeros)) { for (let i = 0; i < n; i++) m.setMatrixAt(i, cero); m.instanceMatrix.needsUpdate = true; } for (const c of this.casq || []) c.m.visible = false; }
+  limpiar() { this.sangre.limpia(); for (const b of (this.ben ??= new Map()).values()) this.escena.remove(b.g); this.ben.clear(); for (const p of this.par || []) p.vida = 0; if (this.luz) this.luz.intensity = 0; this.trazas?.limpia(); const cero = new THREE.Matrix4().makeScale(0, 0, 0); for (const { m, n } of [...Object.values(this.agujeros), this.sangres]) { for (let i = 0; i < n; i++) m.setMatrixAt(i, cero); m.instanceMatrix.needsUpdate = true; } for (const c of this.casq || []) c.m.visible = false; }
 
   particula(x, y, z, vx, vy, vz, vida, tam, r, g, b, a, { grav = 0, crece = 0, roce = 0 } = {}) {
     const p = this.par[this.ip]; this.ip = (this.ip + 1) % MAX;
@@ -81,12 +96,15 @@ export class Efectos {
     A.m.setMatrixAt(A.i, new THREE.Matrix4().compose(new V(p.x + n.x * 0.006, p.y + n.y * 0.006, p.z + n.z * 0.006), q, new V(e, e, e))); A.m.instanceMatrix.needsUpdate = true; A.i = (A.i + 1) % A.n;
   }
 
-  /** Sangre: una neblina roja, tenue y pequeña, y unas gotitas que caen. Sale por donde entra la bala, hacia quien dispara: si siguiera la bala la taparía el cuerpo. */
-  herida(p, d) {
-    const r = () => Math.random() - 0.5, x = p.x - d.x * 0.1, y = p.y - d.y * 0.1, z = p.z - d.z * 0.1;
-    for (let i = 0; i < 10; i++) { const v = -0.3 - Math.random() * 0.9, t = Math.random(); this.particula(x + r() * 0.08, y + r() * 0.08, z + r() * 0.08, d.x * v + r() * 2.2, d.y * v + r() * 1.3 + 0.25, d.z * v + r() * 2.2, 0.45 + Math.random() * 0.4, 0.1 + t * 0.09, 0.17 - t * 0.05, 0.008, 0.007, 0.19, { grav: 0.4, crece: 0.55, roce: 3.4 }); }
-    for (let i = 0; i < 7; i++) { const v = -0.3 - Math.random() * 1.1; this.particula(x, y, z, d.x * v + r() * 1.6, 0.5 + r() * 1.4, d.z * v + r() * 1.6, 0.3 + Math.random() * 0.25, 0.012 + Math.random() * 0.012, 0.08, 0.003, 0.003, 0.85, { grav: 8 }); }
+  /** Sangre en una pared o en el suelo: `lado` metros de ancho. Quien llama ya ha mirado que quepa. */
+  mancha(p, n, lado) {
+    const S = this.sangres, N = new V(n.x, n.y, n.z), q = new V(p.x, p.y, p.z);
+    const g = new THREE.Quaternion().setFromUnitVectors(new V(0, 0, 1), N); if (Math.abs(n.y) > 0.5) g.multiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.random() * 6.283)); S.m.geometry.attributes.cual.setX(S.i, Math.floor(Math.random() * 4)); S.m.geometry.attributes.cual.needsUpdate = true;
+    S.m.setMatrixAt(S.i, new THREE.Matrix4().compose(q.addScaledVector(N, 0.007), g, new V(lado, lado, 1))); S.m.instanceMatrix.needsUpdate = true; S.i = (S.i + 1) % S.n;
   }
+
+  /** Una bala en la carne: la nube de sangre (sangre.js). */
+  herida(p, d, zona = '', posta = false) { this.sangre.nube(p, d, (zona === 'cabeza' ? 1.5 : /brazo|pierna/.test(zona) ? 0.65 : 1) * (posta ? 0.6 : 1), zona === 'cabeza' ? 0.2 : /brazo|pierna/.test(zona) ? 0.12 : 0.26); }
 
   /** La bala se ve como un trazo corto que cruza en un par de fotogramas, no como un rayo de lado a lado. `fuerza` = lo que brilla. */
   trazadora(a, b, fuerza = 0.5) {
@@ -127,7 +145,7 @@ export class Efectos {
   tick(dt, cam, alto, suelo) {
     this.cx = cam.x; this.cz = cam.z;
     if ((this.tTecho -= dt) <= 0) { this.tTecho = 0.4; const l = this.techados.map((t) => [t, (t[0] - cam.x) ** 2 + (t[1] - cam.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 10); l.forEach(([t], i) => { this.uTecho.tA.value[i].set(t[0], t[1], Math.cos(t[2]), Math.sin(t[2])); this.uTecho.tB.value[i].set(t[3], t[4], t[5]); }); } // los diez techos más cercanos
-    this.uNieve.alto.value = alto; this.nieve.tick(dt, cam, alto, this.asp || 1.78);
+    this.uNieve.alto.value = alto; this.nieve.tick(dt, cam, alto, this.asp || 1.78); this.sangre.tick(dt, this.nieve.u.viento.value);
     this.luz.intensity = Math.max(0, this.luz.intensity - dt * 900);
     for (let i = 0; i < MAX; i++) {
       const p = this.par[i];

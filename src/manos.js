@@ -13,7 +13,7 @@ const REPOSO = {
   ring: [[-0.3199, 0.4306, -0.844], [-0.3032, 0.6522, -0.6947], [-0.2772, 0.8269, -0.4894]], pinky: [[-0.3378, 0.3267, -0.8827], [-0.3031, 0.5642, -0.768], [-0.218, 0.7277, -0.6503]],
 };
 // Mano con dedos de proporciones reales. Con DEDO.largo a false (antes de cargar y de crear la mano) sale la malla original, de dedos cortos: solo lo usan las pruebas.
-export const DEDO = { largo: true };
+export const DEDO = { largo: true, antes: false }; // antes = la mano sin el guante de Valve (la horma la usa de medida)
 const ESTIRA = { thumb: [1.08, 1.05, 1], index: [1.24, 1.28, 1.08], middle: [1.36, 1.27, 1.16], ring: [1.45, 1.2, 1.2], pinky: [1.5, 1.08, 1.24] }, FINO = [1, 0.95, 0.92]; // largo de cada falange y grosor
 // plano en el que se dobla cada dedo: abanico con la mano abierta y hacia dónde se cierra (todos convergen hacia la base del pulgar), en grados; y cuánto está doblado en reposo cada nudillo
 const PLANO = { index: [3, -3], middle: [0, 0], ring: [-4, 5], pinky: [-9, 10] }, DOBLA = { index: [0.459, 0.344, 0.133], middle: [0.426, 0.302, 0.267], ring: [0.445, 0.265, 0.264], pinky: [0.333, 0.266, 0.217] };
@@ -35,7 +35,7 @@ function encoge(pos, a, B, nom) {
   for (const k in B) if (!/^(brazo|gira)/.test(k)) B[k].setPosition(sitioDe(B[k]).sub(H).multiplyScalar(MANO).add(H));
   for (let i = 0; i < pos.count; i++) { let w = 0, b = -1; for (let k = 0; k < 4; k++) if (a.skinWeight.getComponent(i, k) > w) { w = a.skinWeight.getComponent(i, k); b = a.skinIndex.getComponent(i, k); } if (!mio.has(b)) continue; v.fromBufferAttribute(pos, i).sub(H); const z = v.dot(e); if (z >= 0) v.multiplyScalar(MANO); else { r.copy(v).addScaledVector(e, -z); v.copy(e).multiplyScalar(z).addScaledVector(r, MANO + (1 - MANO) * THREE.MathUtils.smoothstep(-z, 0, 0.13)); } v.add(H); pos.setXYZ(i, v.x, v.y, v.z); }
 }
-const CORTE = -0.012; // dónde acaba el guante y empieza la manga, medido desde la muñeca
+const CORTE = -0.012, DENTRO = -0.005; // dónde acaba el guante y empieza la manga, medido desde la muñeca; con el guante de Valve la manga sigue por dentro del puño hasta DENTRO
 const plantillas = {}, giro = (c, q) => new M4().makeTranslation(c.x, c.y, c.z).multiply(new M4().makeRotationFromQuaternion(q)).multiply(new M4().makeTranslation(-c.x, -c.y, -c.z)), sitioDe = (m) => new V().setFromMatrixPosition(m);
 
 /** La misma malla de los brazos, afinada en Blender con pruebas/mano.py: el triple de puntos en la mano y nudillos suavizados. */
@@ -43,10 +43,27 @@ async function afinada() {
   const b = await (await fetch('public/models/brazos2.bin')).arrayBuffer(), [n, m] = new Uint32Array(b, 0, 2), g = new THREE.BufferGeometry(); let o = 8; const lee = (C, k) => { const r = new C(b, o, k); o += r.byteLength; return r; };
   for (const [k, c] of [['position', 3], ['normal', 3], ['uv', 2], ['skinWeight', 4]]) g.setAttribute(k, new THREE.BufferAttribute(lee(Float32Array, n * c), c)); g.setIndex(new THREE.BufferAttribute(lee(Uint32Array, m), 1)); g.setAttribute('skinIndex', new THREE.BufferAttribute(lee(Uint16Array, n * 4), 4)); return g;
 }
+/** El guante de Valve, ya calzado en estos huesos con la horma (pruebas/horma.js). Trae sus propias matrices de reposo, así que las posturas de siempre valen tal cual. */
+async function calzado() {
+  const b = await (await fetch('public/models/guantes/guante.bin')).arrayBuffer(), l = new Uint32Array(b, 0, 1)[0], cab = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, l))); let o = 4 + l; const lee = (C, k) => { const r = new C(b, o, k); o += r.byteLength; return r; };
+  for (const s of ['d', 'i']) { const c = cab[s]; Object.assign(c, { position: lee(Float32Array, c.n * 3), normal: lee(Float32Array, c.n * 3), uv: lee(Float32Array, c.n * 2), skinWeight: lee(Float32Array, c.n * 4), skinIndex: lee(Uint16Array, c.n * 4), index: lee(Uint32Array, c.m) }); c.inv = c.inv.map((m) => new M4().fromArray(m)); } return cab;
+}
+/** Junta guante y manga en una malla. La manga se estrecha por dentro del puño para que no asome. */
+function junta(T, C, manga) {
+  const a = T.geo.attributes, n0 = T.inv.length, F = T.F, marco = T.marco, usa = new Map(), im = manga.map((i) => { if (!usa.has(i)) usa.set(i, C.n + usa.size); return usa.get(i); }), N = C.n + usa.size, s = { position: 3, normal: 3, uv: 2, skinWeight: 4 }, r = {}; for (const k in s) r[k] = new Float32Array(N * s[k]); const sI = new Uint16Array(N * 4), v = new V(), nm = new THREE.Matrix3().getNormalMatrix(marco), w0 = sitioDe(T.enMano.wrist);
+  const NA = 48, R = new Float32Array(NA).fill(1), ang = (x, y) => Math.floor((Math.atan2(y, x) / (Math.PI * 2) + 1) * NA) % NA; let fin = -1; const Z = new Float32Array(NA).fill(-1); for (let i = 0; i < C.n; i++) { const [x, y, z] = [0, 1, 2].map((q) => C.position[i * 3 + q]), k = ang(x - w0.x, y - w0.y); fin = Math.max(fin, z); Z[k] = Math.max(Z[k], z); }
+  for (let i = 0; i < C.n; i++) { v.fromArray(C.position, i * 3); if (v.z > fin - 0.012) { const k = ang(v.x - w0.x, v.y - w0.y); if (v.z > Z[k] - 0.0015) { const q = Math.hypot(v.x - w0.x, v.y - w0.y); if (q < R[k]) R[k] = q; } } v.applyMatrix4(marco).toArray(r.position, i * 3); v.fromArray(C.normal, i * 3).applyMatrix3(nm).normalize().toArray(r.normal, i * 3); }
+  for (let j = 0; j < 3; j++) for (let k = 0; k < NA; k++) if (R[k] === 1) R[k] = Math.min(R[(k + 1) % NA], R[(k + NA - 1) % NA]);
+  r.uv.set(C.uv); r.skinWeight.set(C.skinWeight); for (let i = 0; i < C.n * 4; i++) sI[i] = C.skinIndex[i] + n0;
+  for (const [i, j] of usa) { for (const k in s) for (let q = 0; q < s[k]; q++) r[k][j * s[k] + q] = a[k].getComponent(i, q); for (let q = 0; q < 4; q++) sI[j * 4 + q] = a.skinIndex.getComponent(i, q); v.fromBufferAttribute(a.position, i).applyMatrix4(F); const x = v.x - w0.x, y = v.y - w0.y, l = Math.hypot(x, y), t = THREE.MathUtils.smoothstep(v.z, fin, fin + 0.008), m = Math.min(l, Math.min(...[-1, 0, 1].map((d) => R[(ang(x, y) + d + NA) % NA])) - 0.0012 - 0.25 * Math.max(0, fin - v.z)); const e = (l * t + m * (1 - t)) / l; v.set(w0.x + x * e, w0.y + y * e, v.z).applyMatrix4(marco).toArray(r.position, j * 3); }
+  const g = new THREE.BufferGeometry(); for (const k in s) g.setAttribute(k, new THREE.BufferAttribute(r[k], s[k])); g.setAttribute('skinIndex', new THREE.BufferAttribute(sI, 4)); g.setIndex([...C.index, ...im]); g.addGroup(0, C.m, 0); g.addGroup(C.m, im.length, 1);
+  T.geo = g; T.soloGuante = C.m; T.nombres = C.huesos; T.inv = [...T.inv, ...C.inv.map((m) => m.clone().multiply(F))]; T.puno = fin - w0.z;
+}
 export async function cargarManos() {
-  const trae = async (n) => { const g = await new GLTFLoader().loadAsync(`public/models/${n}.glb`); let sk; g.scene.traverse((o) => { if (o.isSkinnedMesh) sk = o; }); return sk; }, sk = await trae('brazos'), m0 = sk.material, huesos = sk.skeleton.bones, mallas = { '': sk.geometry, ...(DEDO.largo ? { L: await afinada() } : {}) };
+  const trae = async (n) => { const g = await new GLTFLoader().loadAsync(`public/models/${n}.glb`); let sk; g.scene.traverse((o) => { if (o.isSkinnedMesh) sk = o; }); return sk; }, sk = await trae('brazos'), m0 = sk.material, huesos = sk.skeleton.bones, mallas = { '': sk.geometry, ...(DEDO.largo ? { L: await afinada() } : {}) }, valve = DEDO.largo && !DEDO.antes ? await calzado() : null;
   for (const t of [m0.map, m0.normalMap, m0.roughnessMap]) if (t) t.anisotropy = 8; const mat = (extra = {}) => new THREE.MeshStandardMaterial({ map: m0.map, normalMap: m0.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: m0.roughnessMap, aoMap: m0.aoMap, roughness: 1.15, color: 0xd6c6a6, envMapIntensity: 0.75, ...extra });
-  plantillas.mat = pintable(mat(), 'guantes', 0.06, true); plantillas.manga = mat();
+  plantillas.manga = mat(); if (!valve) plantillas.mat = pintable(mat(), 'guantes', 0.06);
+  else { const T = new THREE.TextureLoader(), [c, n] = await Promise.all(['color', 'normal'].map((k) => T.loadAsync(`public/models/guantes/${k}.webp`))); c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = n.anisotropy = 8; plantillas.mat = pintable(new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughness: 0.82, envMapIntensity: 0.75 }), 'guantes', 0.06); }
   for (const X in mallas) { const geo = mallas[X], a = geo.attributes, ix = geo.index, pos = a.position.clone(); for (let i = 0; i < pos.array.length; i++) pos.array[i] *= ESCALA;
   for (const l of ['d', 'i']) {
     const L = l === 'd' ? 'R' : 'L', n = l === 'd' ? 1 : -1, hay = (h) => huesos.findIndex((b) => b.name.startsWith(h)), bind = (i) => { const m = sk.skeleton.boneInverses[i].clone().invert(); return m.setPosition(sitioDe(m).multiplyScalar(ESCALA)); }, hue = (k) => hay(`Bone_${L}${String(k).padStart(3, '0')}`);
@@ -61,15 +78,15 @@ export async function cargarManos() {
       for (let k = 0; k < 3; k++) ejes[`${d}_${k}`] = { c: c[k], flex: (d === 'thumb' ? new V().crossVectors(largo, v) : X ? plano(d, n).eje : new V().crossVectors(dir[k], palma)).normalize(), sep: d === 'thumb' ? new V(0, n, 0) : palma.clone(), ...(d === 'thumb' && !k ? { baja: new V().crossVectors(largo, new V(0, -n, 0)).normalize() } : {}) }; // `baja` acerca la base del pulgar a la palma; los otros dos giros solo lo barren de lado
     }
     // geometría de este lado, en dos partes: guante y manga
-    const de = new Set(Object.values(nom)), idx = [[], []], muneca = H.clone().addScaledVector(f, CORTE), lado = (i) => { let w = 0, b = 0; for (let k = 0; k < 4; k++) if (a.skinWeight.getComponent(i, k) > w) { w = a.skinWeight.getComponent(i, k); b = a.skinIndex.getComponent(i, k); } return de.has(b); }, v = new V();
-    for (let i = 0; i < ix.count; i += 3) { const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (!lado(t[0])) continue; let q = 0; for (const j of t) q += v.fromBufferAttribute(pos, j).sub(muneca).dot(f); idx[q > 0 ? 0 : 1].push(...t); }
+    const de = new Set(Object.values(nom)), idx = [[], []], dentro = [], muneca = H.clone().addScaledVector(f, CORTE), lado = (i) => { let w = 0, b = 0; for (let k = 0; k < 4; k++) if (a.skinWeight.getComponent(i, k) > w) { w = a.skinWeight.getComponent(i, k); b = a.skinIndex.getComponent(i, k); } return de.has(b); }, v = new V();
+    for (let i = 0; i < ix.count; i += 3) { const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (!lado(t[0])) continue; let q = 0; for (const j of t) q += v.fromBufferAttribute(pos, j).sub(muneca).dot(f); idx[q > 0 ? 0 : 1].push(...t); if (q / 3 < DENTRO - CORTE) dentro.push(...t); }
     const g2 = new THREE.BufferGeometry(); for (const k in a) g2.setAttribute(k, k === 'position' ? pos : a[k]); g2.setIndex([...idx[0], ...idx[1]]); g2.addGroup(0, idx[0].length, 0); g2.addGroup(idx[0].length, idx[1].length, 1);
-    const nuevo = new Map(Object.entries(nom).map(([k, i]) => [i, B[k]])), inv = huesos.map((_, i) => (nuevo.get(i) ?? bind(i)).clone().invert()); plantillas[l + X] = { largo: !!X, geo: g2, nom, enMano, ejes, inv, B, F, marco, f, s, H, soloGuante: idx[0].length };
+    const nuevo = new Map(Object.entries(nom).map(([k, i]) => [i, B[k]])), inv = huesos.map((_, i) => (nuevo.get(i) ?? bind(i)).clone().invert()); plantillas[l + X] = { largo: !!X, geo: g2, nom, enMano, ejes, inv, B, F, marco, f, s, H, soloGuante: idx[0].length }; if (X && valve) junta(plantillas[l + X], valve[l], dentro);
   } }
 }
 
 /** Copia suelta de un guante, abierta y en reposo (la tienda de pinturas). */
-export const guante = (lado) => { const m = new Mano(lado); m.dedos(Object.fromEntries(DEDOS.map((d) => [d, d === 'thumb' ? [0, 0.1, 0, 0] : [-0.3, 0, -0.35, -0.2]]))); m.colocar(new M4()); const T = plantillas[lado]; let g = m.malla.geometry.clone(); g.clearGroups();
+export const guante = (lado) => { const m = new Mano(lado); m.dedos(Object.fromEntries(DEDOS.map((d) => [d, d === 'thumb' ? [0, 0.1, 0, 0] : [-0.3, 0, -0.35, -0.2]]))); m.colocar(new M4()); const T = m.T; let g = m.malla.geometry.clone(); g.clearGroups(); if (T.nombres) { g.setIndex(Array.from(g.index.array.subarray(0, T.soloGuante))); g = g.toNonIndexed(); } /* fuera los puntos de la manga, que contarían al medirlo */ else
   { // corte limpio en el puño: entran los triángulos que asoman y lo que cuelga por debajo se lleva al borde
     const p = g.attributes.position, ix = g.index, o = T.H.clone().addScaledVector(T.f, CORTE - 0.006), v = new V(), h = (i) => v.fromBufferAttribute(p, i).sub(o).dot(T.f), l = []; for (let i = 0; i < ix.count; i += 3) { const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (t.some((j) => h(j) > 0)) l.push(...t); }
     g.setIndex(l); g = g.toNonIndexed(); const q = g.attributes.position; for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i); const d = v.clone().sub(o).dot(T.f); if (d < 0) { v.addScaledVector(T.f, -d); q.setXYZ(i, v.x, v.y, v.z); } } }
@@ -78,8 +95,9 @@ export const guante = (lado) => { const m = new Mano(lado); m.dedos(Object.fromE
 /** Una mano con su brazo. Se da la muñeca y los dedos; el brazo sale solo. */
 export class Mano {
   constructor(lado) { // 'd' o 'i'
-    const T = (this.T = (DEDO.largo && plantillas[lado + 'L']) || plantillas[lado]); this.lado = lado; this.grupo = new THREE.Group(); this.b = {}; const n = T.inv.length, huesos = Array.from({ length: n }, () => { const h = new THREE.Bone(); h.matrixAutoUpdate = h.matrixWorldAutoUpdate = false; return h; });
+    const T = (this.T = (DEDO.largo && plantillas[lado + 'L']) || plantillas[lado]); this.lado = lado; this.grupo = new THREE.Group(); this.b = {}; const n = T.inv.length - (T.nombres?.length || 0), huesos = Array.from({ length: n }, () => { const h = new THREE.Bone(); h.matrixAutoUpdate = h.matrixWorldAutoUpdate = false; return h; });
     for (const k in T.nom) { this.b[k] = huesos[T.nom[k]]; this.b[k].name = k; } for (const d of DEDOS) { const h = (this.b[d + '_end'] = new THREE.Bone()); h.matrixAutoUpdate = h.matrixWorldAutoUpdate = false; }
+    for (const k of T.nombres || []) huesos.push(this.b[k]); // los del guante son los mismos huesos con otro reposo
     this.malla = new THREE.SkinnedMesh(T.geo, [plantillas.mat, plantillas.manga]); this.malla.bindMode = THREE.DetachedBindMode; this.malla.bind(new THREE.Skeleton(huesos, T.inv), new M4()); this.malla.frustumCulled = false; this.malla.receiveShadow = this.malla.castShadow = true; this.grupo.add(this.malla); this.fbx = this.grupo;
     this.local = Object.fromEntries(Object.keys(T.enMano).map((k) => [k, T.enMano[k].clone()])); this.M = new M4(); this.giro = null; this.cur = null; this.medidas = {};
   }

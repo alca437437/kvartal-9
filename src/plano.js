@@ -27,7 +27,7 @@ export const abierto = () => !!P;
 function pinta() {
   const { p, jug } = P, { filas, f, i } = p.plano, libres = salidas(p), aqui = donde(p), g = p.ganado, s = jug.salud, fila = (t, v) => (v ? `<span>${t}</span><span>+${euros(v)}</span>` : ''), arma = ARMAS[tienes(jug.inv) - 1];
   $('pDinero').textContent = euros(p.dinero); $('pTitulo').textContent = aqui.ronda ? `Ronda ${p.superadas} superada` : `Ronda ${p.ronda}: elige el barrio`;
-  $('pGanado').innerHTML = aqui.ronda && g ? fila('Por la ronda', g.ronda) + fila(`${g.muertos} ${g.muertos === 1 ? 'baja' : 'bajas'}`, g.bajas) + fila(`Botín vendido (${g.piezas})`, g.botin) + (g.guardadas ? `<span>Guardado para el sótano</span><span>${g.guardadas} ${g.guardadas === 1 ? 'cosa' : 'cosas'}</span>` : '') : '';
+  $('pGanado').innerHTML = aqui.ronda && g ? fila('Por la ronda', g.ronda) + fila(`${g.muertos} ${g.muertos === 1 ? 'baja' : 'bajas'}`, g.bajas) + fila(`Botín vendido (${g.piezas})`, g.botin) + (g.guardadas ? `<span>Guardado para tu casa</span><span>${g.guardadas} ${g.guardadas === 1 ? 'cosa' : 'cosas'}</span>` : '') : '';
   $('pEstado').textContent = `Vida ${Math.ceil(s.total)} de ${s.maximo}. ${arma ? OBJETOS[arma].nombre : 'Solo la pistola'}.`;
   $('sitios').replaceChildren(...filas.flatMap((F, a) => F.map((n, b) => {
     const c = clase(n), e = document.createElement('button'), libre = libres.some(([x, y]) => x === a && y === b), hecho = p.plano.hecho.some(([x, y]) => x === a && y === b);
