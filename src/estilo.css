@@ -134,3 +134,4 @@ button.placa:hover:enabled { background:#2463b1; box-shadow:inset 0 0 0 2px #246
 @media (max-height:760px) { #plano { padding:18px 30px 14px; gap:8px; } #pTitulo { font-size:38px; } #pDinero { font-size:46px; } .parada { --b:68px; } .oferta .obj { height:calc(var(--c)*1.45); } .estante { gap:9px 0; margin-bottom:9px; } #vende { padding:7px; } #caja { margin-bottom:8px; } #dinero { font-size:44px; } #menu { gap:20px; padding-block:3vh; } #titulo canvas { width:min(100%,620px); } #lista #jugar { font-size:38px; } #lista button { font-size:26px; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none !important; } .obj.buscando::after { animation-duration:2.4s; } }
 @media (max-height:820px) { #fin:not([hidden]) ~ #opciones #credito { display:none; } #fin:not([hidden]) ~ #opciones #lista button { padding-block:5px; } }
+#credito a { color: inherit; } /* los enlaces solo están en la versión web */

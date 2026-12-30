@@ -44,7 +44,7 @@ export class Jugador {
     this.cura = { o, def, t: 0 };
   }
 
-  /** Empieza a meter balas de `caja` en `mag`, una a una. `gesto` = motor/carga.js. */
+  /** Empieza a meter balas de `caja` en `mag`, una a una. `gesto` = gestoCarga de motor/llenar.js. */
   llena(caja, mag, gesto, nombre) { this.cura = { o: caja, def: { nombre, tiempo: gesto.dur }, t: 0, gesto, carga: { caja, mag, n: 0 } }; }
   /** Cada bala cuenta en cuanto pasa los labios. Si se pide parar, acaba la que lleva entre los dedos y se salta las demás. */
   cargando() {
@@ -123,7 +123,8 @@ export class Jugador {
     }
     sal.tick(dt);
     // apuntando y quieto de piernas, correr es aguantar la respiración: el pulso casi desaparece mientras quede aire. Al soltarla se jadea un momento
-    { const q = tec.apunta && tec.has('ShiftLeft') && !this.sinAire && !this.cura && this.suelo && !arma.ocupada && this.aire > (this.aguanta ? 0 : 22); if (q !== !!this.aguanta) { this.aguanta = q; S.aliento(q ? 'toma' : this.aire < 30 ? 'jadea' : 'suelta'); } if (q) { this.aire -= dt * (mueve ? 34 : 24) + dt * (mueve ? 9 : 16); if (this.aire <= 0) { this.aire = 0; this.sinAire = true; } } this.firme = lerp(this.firme || 0, q ? 1 : 0, 1 - Math.exp(-(q ? 9 : 5) * dt)); }
+    { const q = !!tec.apunta && tec.has('ShiftLeft') && !this.sinAire && !this.cura && this.suelo && !arma.ocupada && this.aire > (this.aguanta ? 0 : 22); if (q !== !!this.aguanta) { // los dos han de ser sí o no: en el refugio no hay arma y `apunta` no existe; sin el !! sonaba un suspiro en cada paso
+      this.aguanta = q; S.aliento(q ? 'toma' : this.aire < 30 ? 'jadea' : 'suelta'); } if (q) { this.aire -= dt * (mueve ? 34 : 24) + dt * (mueve ? 9 : 16); if (this.aire <= 0) { this.aire = 0; this.sinAire = true; } } this.firme = lerp(this.firme || 0, q ? 1 : 0, 1 - Math.exp(-(q ? 9 : 5) * dt)); }
     this.agobio = Math.max(0, (this.agobio || 0) - dt * (0.16 + 0.5 * (this.agobio || 0)));
     // Retroceso: cada bala sube lo mismo, repartido en unas centésimas. Al soltar el gatillo baja algo más de la mitad (menos lo que ya hayas corregido tú)
     { const w = 1 - Math.exp(-38 * dt), y = this.pend.y * w, x = this.pend.x * w; this.pend.y -= y; this.pend.x -= x; this.cabeceo += y; this.sacX += y; this.giro += x; this.sacG += x; this.tTiro -= dt; }
@@ -147,7 +148,7 @@ export class Jugador {
   camara(cam, A = NADA) {
     const am = this.suelo ? Math.min(1.4, this.vel / 3.6) : 0.1, s = Math.sin(this.cGiro), c = Math.cos(this.cGiro), l = this.lado * MOV.asomo, C = this.c, e = this.efecto, t = performance.now() / 1000, can = 1 - this.aire / 100, f = this.fase, L = this.falta, R = (this.corre || 0) * (this.suelo ? 1 : 0.2), zan = Math.sin(f - 0.35) + 0.16 * Math.sin(f * 0.31);
     const pulso = (0.0016 + can * 0.0035) * e * (1 - 0.85 * (this.firme || 0)), lx = l + C.x.x * e + Math.sin(f) * (0.025 + 0.012 * R) * am * e; // respiración y pulso, nunca quieta del todo
-    this.ojo.set(this.pos.x + L.x.x + c * lx, this.pos.y + L.y.x + this.alto - Math.abs(this.lado) * 0.085 + C.y.x * e + Math.abs(Math.sin(f)) * (0.028 + 0.012 * e) * am - Math.cos(2 * f - 0.5) * 0.013 * R * e + Math.sin(this.resp) * (0.003 + can * 0.007) * e, this.pos.z + L.z.x - s * lx); cam.position.copy(this.ojo);
+    this.ojo.set(this.pos.x + L.x.x + c * lx, this.pos.y + L.y.x + this.alto - Math.abs(this.lado) * 0.085 + C.y.x * e + Math.abs(Math.sin(f)) * (0.028 + 0.012 * e) * am - Math.cos(2 * f - 0.5) * 0.013 * R * e + Math.sin(this.resp) * (0.003 + can * 0.007) * e, this.pos.z + L.z.x - s * lx); cam.position.copy(this.ojo); cam.position.y += A.baja ?? 0;
     cam.rotation.set(this.cCab + A.cab + (C.cab.x + this.g.cab.x + Math.sin(t * 1.27) * pulso + Math.sin(t * 3.1 + 2) * pulso * 0.4 + Math.sin(f * 2 + 0.6) * (0.0062 + 0.0045 * R) * am - 0.02 * R) * e, this.cGiro + A.giro + (C.giro.x + Math.sin(t * 0.83 + 1) * pulso * 1.1 + Math.sin(t * 2.6) * pulso * 0.4 + Math.sin(f) * (0.0078 + 0.0085 * R) * am) * e, -this.lado * 0.115 + A.alab + (C.alab.x + this.g.alab.x + zan * (0.0135 + 0.0095 * R) * am + Math.sin(t * 0.61) * pulso * 1.3) * e, 'YXZ');
     cam.updateMatrixWorld(true); this.dir.set(-Math.sin(this.giro) * Math.cos(this.cabeceo), Math.sin(this.cabeceo), -Math.cos(this.giro) * Math.cos(this.cabeceo));
   }

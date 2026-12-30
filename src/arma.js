@@ -1,11 +1,10 @@
 // Las armas en primera persona: manos, muelles, recarga a mano, inspección, cambio de arma y puntería libre.
+import { CINE } from './motor/cine.js';
 import * as THREE from 'three';
 import { crearPistola, TIPOS } from './pistolas.js';
 import { Mano, matriz, mezclar, mano } from './manos.js';
-import { pista, suave } from './animaciones.js';
 import { ponReloj } from './reloj.js';
-import { Recarga, Caida, anatomia } from './motor/recarga.js';
-import { Tendones, aparta, esferas, mezD } from './motor/esqueleto.js';
+import { Toma, Caida, suelto, mezD, matrizDe, dedosDe, CLIPS, EN } from './motor/clip.js';
 import { Curador } from './curas.js';
 import { POSTURAS } from './posturas.js';
 import { nuevo } from './objetos.js';
@@ -36,29 +35,18 @@ const POSES_F = { // las mismas, con el fusil: va más cerca y la culata queda p
   cadera: { p: [0.084, -0.145, -0.34], r: [0.012, 0.03, 0.04] }, carrera: { p: [0.092, -0.134, -0.4], r: [-0.27, 0.7, 0.2] }, baja: { p: [0.1, -0.52, -0.2], r: [-1.0, 0.35, 0.1] },
 };
 export const HOMBRO = { d: new V(0.2, -0.27, 0.25), i: new V(-0.2, -0.28, 0.03) };
-/** Correr. `f` avanza π por pisada (0 = cae el pie derecho). Los brazos son pesos colgados del tronco: caen un poco DESPUÉS que el cuerpo, los hombros giran al revés que la cadera,
- *  y el pie derecho pesa algo más que el izquierdo (un ocho perfecto se ve de máquina). Devuelve [x, y, z, cabeceo, giro, alabeo] que se suma a la pose. */
-function zancada(f, fusil) {
-  const s = Math.sin, k = Math.cos, w = 1 + 0.13 * s(f + 0.4) + 0.1 * s(f * 0.31) + 0.07 * s(f * 0.173 + 1), bote = -k(2 * f - 0.75) - 0.28 * k(4 * f - 1.5); // cae deprisa y sube despacio
-  return fusil ? [0.026 * s(f - 0.3) * w, 0.0165 * bote * w, 0.017 * s(f + 0.7), -0.042 * k(2 * f - 1.25) * w + 0.035 * s(f - 0.5), 0.105 * s(f - 0.55) * w, 0.12 * s(f - 0.4) * w]
-    : [0.012 - 0.03 * s(f - 0.25), 0.012 * bote * w + 0.034 * s(f - 0.25), -0.082 * s(f - 0.25) * w, 0.15 * s(f - 0.5) * w - 0.035 * k(2 * f - 1.25), 0.15 * s(f - 0.45), 0.09 * s(f - 0.7) * w];
-}
-/** Con pistola se corre a una mano: la izquierda va suelta, medio cerrada, y bracea al contrario que la derecha. En el marco de la cámara. */
-const SUELTA = { thumb: [0.3, 0, 0.2, 0.15], index: [0.72, 0, 0.95, 0.5], middle: [0.82, 0, 1.02, 0.55], ring: [0.9, 0, 1.05, 0.55], pinky: [0.98, 0, 1.05, 0.55] };
-const bracea = (f) => { const s = -Math.sin(f - 0.25), y = -Math.cos(2 * f - 0.75); return mano('i', [-0.185 + 0.05 * s, -0.25 + 0.068 * s + 0.01 * y, -0.31 - 0.115 * s], [0.16 + 0.14 * s, 0.68 + 0.04 * s, -0.75], [0.8, 0.5, 0.4]); };
+/** Correr es un clip de una zancada (dos pisadas) que se recorre con la fase del paso: el arma cuelga de los brazos como un peso y llega un poco después que el cuerpo.
+ *  Con pistola se corre a una mano, y la izquierda, suelta, bracea: en ese clip va en el marco de la cámara. */
+const zancada = (f, fusil, o) => { const n = fusil ? 'larga-corre' : 'corta-corre', v = 2 * Math.PI; return suelto(n, ((((f % v) + v) % v) / v) * CLIPS[n].dur, o); };
 const CADERA = { p: [-0.15, -0.36, -0.2], d: { thumb: [0.1, 0, 0.2, 0.2], index: [0.25, 0, 0.35, 0.2], middle: [0.35, 0, 0.45, 0.25], ring: [0.42, 0, 0.5, 0.3], pinky: [0.5, 0, 0.55, 0.3] } }; // la izquierda, suelta, mientras se gira la pistola con la otra
-const BOMBA = 0.7, BOMBEO = [[0.17, 'bombaA', [0.35, 0.55]], [0.4, 'bombaC', [-0.45, -0.7]]]; // la escopeta tras cada tiro: cuándo tira y cuándo empuja
-/** El golpe con el arma: se recoge, sale por delante cruzándose y vuelve. [s, x, y, z, cabeceo, giro, alabeo] para arma larga y para pistola. */
-const PEGA = 0.56, GOLPE_L = [[0, 0, 0, 0, 0, 0, 0], [0.08, 0.05, -0.01, 0.07, 0.1, -0.25, -0.12], [0.16, -0.07, 0.045, -0.17, 0.22, 0.62, 0.42], [0.24, -0.08, 0.03, -0.13, 0.16, 0.66, 0.46], [0.56, 0, 0, 0, 0, 0, 0]], GOLPE_C = [[0, 0, 0, 0, 0, 0, 0], [0.08, 0.045, 0.02, 0.09, 0.32, -0.12, -0.1], [0.16, -0.055, 0.02, -0.2, -0.1, 0.2, 0.3], [0.24, -0.06, -0.01, -0.15, -0.2, 0.22, 0.34], [0.56, 0, 0, 0, 0, 0, 0]];
-const golpea = (t, L) => { let i = 0; while (i < L.length - 2 && t > L[i + 1][0]) i++; const a = L[i], b = L[i + 1], w = sm(t, a[0], b[0]); return a.slice(1).map((v, k) => lerp(v, b[k + 1], w)); };
-const FUEGO = 0.045, bomba = (t) => sm(t, 0.17, 0.33) * (1 - sm(t, 0.38, 0.53));
+const BOMBA = 0.7, PEGA = 0.56, FUEGO = 0.045, SACA = 0.3; // la escopeta tras cada tiro · el golpe con el arma · el fogonazo · lo que se tarda en poder disparar al sacarla
 export class Arma {
   constructor(entorno, tela) {
     this.escena = new THREE.Scene(); this.escena.environment = entorno;
     this.cam = new THREE.PerspectiveCamera(50, 1, 0.008, 5);
     this.sol = new THREE.DirectionalLight(0xffd9a6, 1.5); this.escena.add(this.sol, this.sol.target); this.relleno = new THREE.HemisphereLight(0xe6e2da, 0x6f6c66, 0.5); this.escena.add(this.relleno);
     this.luz = new THREE.PointLight(0xffb765, 0, 3, 1.5); this.escena.add(this.luz);
-    this.D = new Mano('d'); this.I = new Mano('i'); this.tD = new Tendones(); this.tI = new Tendones(); this.empuje = new V(); this.escena.add(this.D.grupo, this.I.grupo);
+    this.D = new Mano('d'); this.I = new Mano('i'); this.escena.add(this.D.grupo, this.I.grupo);
     this.curador = new Curador(this.escena);
     this.fuego = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { s: { value: 0 }, n: { value: 5 }, q: { value: 0 } },
       vertexShader: 'varying vec2 u; void main(){u=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -93,12 +81,12 @@ export class Arma {
   /** El arma en la mano, como nueva. */
   reset() { this.obj.estado = nuevo(this.tipo).estado; Object.assign(this, this.obj.estado); this.quieta(); }
   quieta() {
-    Object.assign(this, { accion: null, pide: null, sacando: false, ipU: null, antes: '', t: 0, mira: 0, vMira: 0, encarada: false, carrera: 0, espera: 0, corr: 0, baja: 0, tCz: 9, echada: true, gat: 0, tFuego: 0, dispersion: 0, retraida: 0, guardada: 1, dedo: 0, tBomba: 0, tPega: 0, rapida: false, libre: 0, rx: 0, ry: 0, zoom: 0, foco: 0, lev: 0, hecho: {} });
+    Object.assign(this, { accion: null, pide: null, sacando: false, ipU: null, antes: '', t: 0, mira: 0, vMira: 0, encarada: false, carrera: 0, espera: 0, corr: 0, baja: 0, tCz: 9, echada: true, gat: 0, tFuego: 0, dispersion: 0, retraida: 0, guardada: 0, tSaca: 0, tGuarda: 0, dedo: 0, salto: null, tBomba: 0, tPega: 0, rapida: false, libre: 0, rx: 0, ry: 0, zoom: 0, foco: 0, lev: 0, hecho: {} });
     // Masa de la pistola: se retrasa al girar, se inclina al arrancar y al frenar, y golpea al disparar
     const F = this.cfg.fusil; this.m = { gx: new Muelle(F ? 92 : 120, F ? 12 : 13), gy: new Muelle(F ? 92 : 120, F ? 12 : 13), px: new Muelle(95, 12), py: new Muelle(110, 12), pz: new Muelle(260, 21), rx: new Muelle(210, 17), ry: new Muelle(190, 17), rz: new Muelle(150, 13), pv: new Muelle(F ? 46 : 60, F ? 6.4 : 7) };
     this.camM = { cab: new Muelle(150, 13), alab: new Muelle(130, 12) }; this.camA = { cab: 0, giro: 0, alab: 0 };
     { const { w, z } = this.cfg.patada, g = (f = 1) => new Golpe(w * f, z); this.k = { z: g(), x: g(), y: g(0.92), r: g(0.85), hz: new Golpe(F ? 13 : 15, 0.6) }; } // hz: lo que el arma se hunde en el hombro; se nota al empezar y al acabar la ráfaga, y no toca la puntería
-    this.pist.cargador.visible = !this.cfg.tubo; this.enMano.visible = this.cae.visible = false; this.caida = null; this.tD.suelta(); this.tI.suelta(); this.empuje.set(0, 0, 0);
+    this.pist.cargador.visible = !this.cfg.tubo; this.enMano.visible = this.cae.visible = false; this.caida = null; this.idU = this.ddU = null;
   }
 
   get abierta() { return !this.cfg.sinReten && !this.recamara && this.cargador && this.cargador.balas === 0; }
@@ -111,11 +99,11 @@ export class Arma {
   modo() { if (!this.obj || !this.cfg.auto || this.ocupada) return null; this.auto = !this.auto; S.clic(3400); this.m.rz.v += 0.25; return this.auto ? 'Ráfaga' : 'Tiro a tiro'; }
 
   /** ¿El arma va a poder disparar enseguida? Entonces el clic se guarda (main.js) en vez de perderse. */
-  get enBreve() { return !!this.obj && !this.accion && !this.pide && !(this.cfg.tubo && this.tBomba > 0.3) && (this.espera > 0 || this.carrera > 0.35 || this.guardada > 0.2); }
+  get enBreve() { return !!this.obj && !this.accion && !this.pide && !(this.cfg.tubo && this.tBomba > 0.3) && (this.espera > 0 || this.carrera > 0.35 || this.guardada > 0.2 || this.tSaca < SACA); }
   /** `nuevo` = acaba de apretar el gatillo; al mantenerlo, solo sigue disparando en automático. */
   disparar(nuevo = true) {
-    if (this.accion === 'mirar') { this.cancelar(); return false; } if (this.accion === 'recarga' && this.cfg.tubo && nuevo) { this.clip.corta(this.t); this.dur = this.clip.dur; return false; } // con el gatillo se deja de meter cartuchos
-    if (!this.obj || this.accion || this.pide || this.espera > 0 || (!nuevo && (!this.auto || !this.recamara)) || this.carrera > 0.35 || this.guardada > 0.2 || this.retraida > 0.6) return false;
+    if (this.accion === 'mirar') { this.cancelar(); return false; } if (this.accion === 'recarga' && this.cfg.tubo && nuevo) { const p = this.pr && [...this.pr]; if (this.clip.corta(this.t)) { this.dur = this.clip.dur; this.salto = p; this.antes = null; const i = this.clip.ev.findIndex((q) => q.t > this.t); this.hecho = { cierra: this.hecho.cierra }; for (let k = 0; k < (i < 0 ? this.clip.ev.length : i); k++) this.hecho[k] = true; } return false; } // con el gatillo se deja de meter cartuchos
+    if (!this.obj || this.accion || this.pide || this.espera > 0 || (!nuevo && (!this.auto || !this.recamara)) || this.carrera > 0.35 || this.guardada > 0.2 || this.tSaca < SACA || this.retraida > 0.6) return false;
     const R = this.cfg; this.espera = Math.max(this.espera, -0.02) + R.cadencia; this.gat = 1;
     if (!this.recamara) { S.clic(2600); this.m.rx.v -= 0.5; return false; }
     this.recamara = false; if (this.cargador && this.cargador.balas > 0) { this.cargador.balas--; this.recamara = true; }
@@ -131,7 +119,7 @@ export class Arma {
     else {
     const mejor = chaleco.filter((c) => c.id === this.cfg.mag && c.balas > 0).sort((a, b) => b.balas - a.balas)[0];
     if (!mejor) return `No te quedan cargadores con balas para ${this.cfg.nombre}`; if (this.cargadorFuera) { this.acaba = true; this.luego = chaleco; return null; } this.nuevo = mejor; } this.cancelar(true); this.luego = null;
-    this.vacia = !this.recamara; this.accion = 'recarga'; this.rapida = false; this.pista = this.vacia ? 'vacia' : 'tactica'; this.clip = new Recarga(this, this.pista); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.chaleco = chaleco; this.libre = 0; return null;
+    this.vacia = !this.recamara; this.accion = 'recarga'; this.rapida = false; this.pista = this.vacia ? 'vacia' : 'tactica'; this.clip = new Toma(this, this.pista); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.chaleco = chaleco; this.libre = 0; return null;
   }
 
   /** Otra vez «recargar» nada más empezar: va más deprisa y el cargador viejo se tira, con las balas que tenga. */
@@ -139,9 +127,9 @@ export class Arma {
   /** Culatazo. Devuelve false si no se puede. */
   pega() { if (!this.obj || this.accion === 'recarga' || this.pide || this.tPega > 0 || this.guardada > 0.2 || this.tBomba > 0) return false; this.cancelar(true); this.tPega = PEGA; this.espera = Math.max(this.espera, PEGA * 0.85); S.recarga('ropa', 0.7, !!this.cfg.fusil); return true; }
 
-  inspeccionar() { if (!this.obj || this.accion || this.pide) return false; this.accion = 'mirar'; this.pista = 'mirar'; this.clip = new Recarga(this, 'mirar'); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.rx = this.ry = this.zoom = 0; this.acaba = false; this.luego = null; return true; }
+  inspeccionar() { if (!this.obj || this.accion || this.pide) return false; this.accion = 'mirar'; this.pista = 'mirar'; this.clip = new Toma(this, 'mirar'); this.dur = this.clip.dur; this.t = 0; this.hecho = {}; this.rx = this.ry = this.zoom = 0; this.acaba = false; this.luego = null; return true; }
   /** Inspeccionando, con el cargador en la mano. */
-  get cargadorFuera() { return this.accion === 'mirar' && !this.libre && !!this.clip.G.muestra && this.clip.fuera(this.t) > 0.0005 && this.t < this.clip.G.dentro; }
+  get cargadorFuera() { return this.accion === 'mirar' && !this.libre && !!this.clip.C.espera && this.t > this.clip.C.fuera && this.t < this.clip.C.dentro; }
   /** Deja de inspeccionar. Con el cargador en la mano, primero lo mete, deprisa; con `ya`, se corta donde esté. */
   cancelar(ya = false) { if (!ya && this.cargadorFuera) { this.acaba = true; return; } if (this.accion === 'mirar') { this.accion = null; this.acaba = false; this.resto = this.pr ? [...this.pr] : null; this.restoW = 1; this.libre = 0; this.enMano.visible = false; this.pist.cargador.visible = !this.cfg.tubo; } }
 
@@ -167,13 +155,12 @@ export class Arma {
     } { // arrancar y parar: el arma se queda atrás al salir y se va hacia delante al frenar
       const o = e.corriendo && !act ? 1 : 0; if (o !== this.corria) { if (this.corria !== undefined && this.guardada < 0.2 && !act) { const F = this.cfg.fusil ? 1 : 0.75; if (o) { m.pz.v += 0.34 * F; m.py.v -= 0.26 * F; m.rx.v += 0.5 * F; m.rz.v -= 0.7 * F; S.recarga('ropa', 0.25, !!this.cfg.fusil); } else if (!e.gatillo) { m.pz.v -= 0.4 * F; m.py.v -= 0.22 * F; m.rx.v -= 0.9 * F; m.rz.v += 0.6 * F; } } this.corria = o; }
       const w = e.gatillo ? 36 : o ? 15 : 13, j = this.carrera - o, q = (this.vCarr || 0) + j * w, x = Math.exp(-w * dt); this.carrera = lim(o + (j + q * dt) * x, 0, 1); this.vCarr = ((this.vCarr || 0) - q * w * dt) * x; }
-    this.retraida = ap(this.retraida, e.pared && !act ? 1 : 0, 11); this.tBomba = Math.max(0, this.tBomba - dt); this.guardada = ap(this.guardada, e.oculta || (this.pide && !this.acaba) || !this.obj ? 1 : 0, this.pide ? 10 : 6.5);
-    if (this.sacando && this.guardada < 0.03) this.sacando = false;
-    if (this.pide && this.guardada > 0.95) { const t = this.pide, c = this.carrera; this.poner(t); this.carrera = c; this.sacando = true; this.m.rx.v += 0.8; S.clic(1700); e.aviso(this.cfg.nombre); }
+    this.retraida = ap(this.retraida, e.pared && !act ? 1 : 0, 11); this.tBomba = Math.max(0, this.tBomba - dt); const cine = e.cura && CINE[e.cura.o.id] && !e.cura.gesto; if (cine) this.tSaca = 0; this.guardada = ap(this.guardada, e.oculta || !this.obj || cine ? 1 : 0, cine ? 13 : 6.5); if (cine && this.guardada > 0.97) this.guardada = 1; const talla = this.cfg.fusil ? 'larga' : 'corta', tS = this.tSaca; if (this.obj && this.guardada < 0.5) { this.tSaca += dt; if (tS < 0.05 && this.tSaca >= 0.05) S.recarga('ropa', 0.5, !!this.cfg.fusil); const g = CLIPS[this.tipo + '-saca'].ev.at(-1); if (tS < g.t && this.tSaca >= g.t) S.recarga(g.s, g.v, !!this.cfg.fusil); }
+    if (this.pide && !this.acaba) { this.tGuarda += dt; if (this.tGuarda >= CLIPS[talla + '-guarda'].dur || this.guardada > 0.95 || !this.obj) { const t = this.pide, c = this.carrera; this.poner(t); this.carrera = c; S.clic(1700); e.aviso(this.cfg.nombre); } } else this.tGuarda = 0;
     const mi = this.mira, t = performance.now() / 1000, PO = this.PO;
 
     // --- acción en curso ---
-    let peso = 0; const u = (this.t += act ? dt * (act === 'recarga' ? this.prisa * (this.rapida ? 1.38 : 1) : !this.acaba ? 1 : this.t > this.clip.G.espera[0] && this.t < this.clip.G.espera[1] ? 9 : 2.3) : 0);
+    let peso = 0; const u = (this.t += act ? dt * (act === 'recarga' ? this.prisa * (this.rapida ? 1.38 : 1) : !this.acaba ? 1 : this.t > this.clip.C.espera?.[0] && this.t < this.clip.C.espera[1] ? 9 : 2.3) : 0);
     if (act === 'recarga') {
       peso = 1; for (let i = 0; i < this.clip.ev.length; i++) if (u > this.clip.ev[i].t) this.una(i, true, () => this.suceso(this.clip.ev[i], e));
     } else if (act === 'mirar') {
@@ -181,25 +168,26 @@ export class Arma {
       if (this.pulsada && u > 0.3) this.libre = 1; else if (this.libre && !this.pulsada) this.cancelar();
       if (this.libre) { this.ry = lim(this.ry - e.dx * 0.005, -1, 1); this.rx = lim(this.rx - e.dy * 0.005, -0.45, 0.6); this.t = Math.min(this.t, 0.32); }
       else { const q = this.clip; for (let i = 0; i < q.ev.length; i++) if (u > q.ev[i].t) this.una(i, true, () => this.suceso(q.ev[i], e)); }
-      if (this.acaba && this.t > this.clip.G.dentro) { const l = this.luego; this.cancelar(true); this.luego = null; if (l) this.recargar(l); }
+      if (this.acaba && this.t > (this.clip.C.dentro ?? 0)) { const l = this.luego; this.cancelar(true); this.luego = null; if (l) this.recargar(l); }
       peso = 1;
     }
     if (act && this.t >= this.dur) { this.accion = null; this.libre = peso = 0; }
     this.foco = ap(this.foco, act === 'mirar' ? 1 : 0, 6);
 
     // --- pose base ---
-    const p = new V(), r = new V(), suma = (o, w) => { p.x += o.p[0] * w; p.y += o.p[1] * w; p.z += o.p[2] * w; r.x += o.r[0] * w; r.y += o.r[1] * w; r.z += o.r[2] * w; };
+    const p = new V(), r = new V(), mas = (q, w) => { p.x += q[0] * w; p.y += q[1] * w; p.z += q[2] * w; r.x += q[3] * w; r.y += q[4] * w; r.z += q[5] * w; return q; }, suma = (o, w) => { p.x += o.p[0] * w; p.y += o.p[1] * w; p.z += o.p[2] * w; r.x += o.r[0] * w; r.y += o.r[1] * w; r.z += o.r[2] * w; };
     const g = this.guardada, c = this.carrera * (1 - g), a = peso * (1 - g) * (1 - c), k = Math.max(0, 1 - g - c - a), M = this.cfg.mira;
-    let rec = this.accion ? suave(this.clip.arma, this.t, (this.pr ??= [])) : null; if (rec && this.libre) { const y = this.ry, w = this.wl = ap(this.wl ?? 0, 1, 10), q = this.cfg.fusil ? [-0.045, 0.06, -0.02, this.rx + 0.15, y > 0 ? y * 0.6 : y * 0.15, y > 0 ? y * -0.6 : y * -0.8] : [-0.015, 0.085, 0.05, this.rx + 0.18, y > 0 ? y * 0.85 : y * 0.15, y > 0 ? y * -0.35 : y * -1.15]; for (let i = 0; i < 6; i++) rec[i] = lerp(rec[i], q[i], w); } else this.wl = 0;
+    let rec = null; if (this.accion) { const o = this.clip.en(this.t); rec = this.pr = o.slice(0, 6); if (this.salto) { const x = this.salto; if (x.length === 6) this.salto = { d: x.map((v, i) => v - rec[i]), w: 1 }; const q = this.salto; q.w = ap(q.w, 0, 11); for (let i = 0; i < 6; i++) rec[i] += q.d[i] * q.w; if (q.w < 0.01) this.salto = null; } } else this.salto = null; if (rec && this.libre) { const y = this.ry, w = this.wl = ap(this.wl ?? 0, 1, 10), q = this.cfg.fusil ? [-0.045, 0.06, -0.02, this.rx + 0.15, y > 0 ? y * 0.6 : y * 0.15, y > 0 ? y * -0.6 : y * -0.8] : [-0.015, 0.085, 0.05, this.rx + 0.18, y > 0 ? y * 0.85 : y * 0.15, y > 0 ? y * -0.35 : y * -1.15]; for (let i = 0; i < 6; i++) rec[i] = lerp(rec[i], q[i], w); } else this.wl = 0;
     if (this.resto) { this.restoW = ap(this.restoW, 0, 11); if (this.restoW < 0.01 || rec) this.resto = null; } // al cortar una animación el arma vuelve sola, sin saltos
     suma(PO.baja, g); suma(PO.carrera, c); suma(PO.cadera, k * (1 - mi)); suma({ p: [-M.x, -M.y, M.ojo ?? -0.47], r: [0, 0, 0] }, k * mi);
-    if (rec) { suma(PO.comun ?? PO.cadera, a * (1 - mi)); suma({ p: [-M.x, -M.y, M.ojo ?? -0.47], r: [0, 0, 0] }, a * mi); suma({ p: rec, r: rec.slice(3) }, a); } // va sobre la pose de la que venga
+    if (rec) { const w = PO.comun ? sm(this.t, 0, 0.25) * (1 - sm(this.t, this.dur - 0.32, this.dur)) : 0; suma(PO.cadera, a * (1 - mi) * (1 - w)); if (w) suma(PO.comun, a * (1 - mi) * w); suma({ p: [-M.x, -M.y, M.ojo ?? -0.47], r: [0, 0, 0] }, a * mi); suma({ p: rec, r: rec.slice(3) }, a); } // va sobre la pose de la que venga
     if (this.resto) suma({ p: this.resto, r: this.resto.slice(3) }, this.restoW * (1 - g));
     const cu = this.curador.tick(dt, e.cura, this.I, this.D, new V(0, -1, 0).applyQuaternion(e.camQ.clone().invert())); if (cu) { this.camM.cab.v += cu.cab; this.camM.alab.v += cu.alab; }
     this.obtura = cu ? 1 / 42 * cu.w : act === 'recarga' ? 1 / 75 : act === 'mirar' ? 1 / 100 : g > 0.02 && g < 0.98 ? 1 / 80 : 0; // cuánto se arrastra la imagen de lo que va en las manos
-    { const q = cu ? cu.cam : rec ? suave(this.clip.cam, u, (this.pc ??= [])) : [0, 0, 0], C = this.camA, w = ap(0, 1, 26); this.camM.cab.tick(0, dt); this.camM.alab.tick(0, dt); C.x = lerp(C.x ?? 0, q[0], w); C.y = lerp(C.y ?? 0, q[1], w); C.z = lerp(C.z ?? 0, q[2], w); C.cab = C.x + this.camM.cab.x; C.giro = C.y; C.alab = C.z + this.camM.alab.x; }
+    { const q = cu ? cu.cam : rec ? this.clip.o.slice(EN.cam, EN.cam + 3) : [0, 0, 0], C = this.camA, w = ap(0, 1, 26); this.camM.cab.tick(0, dt); this.camM.alab.tick(0, dt); C.x = lerp(C.x ?? 0, q[0], w); C.y = lerp(C.y ?? 0, q[1], w); C.z = lerp(C.z ?? 0, q[2], w); C.cab = C.x + this.camM.cab.x; C.giro = C.y; C.alab = C.z + this.camM.alab.x; C.baja = cu?.baja ?? 0; }
 
-    if (this.tPega > 0) { this.tPega = Math.max(0, this.tPega - dt); const q = golpea(PEGA - this.tPega, this.cfg.fusil ? GOLPE_L : GOLPE_C); p.x += q[0]; p.y += q[1]; p.z += q[2]; r.x += q[3]; r.y += q[4]; r.z += q[5]; }
+    if (this.tPega > 0) { this.tPega = Math.max(0, this.tPega - dt); const q = mas(suelto(talla + '-golpe', PEGA - this.tPega, (this.og ??= [])), 1); this.camM.cab.v += q[6] * dt * 14; this.camM.alab.v += q[8] * dt * 14; }
+    const saca = this.obj && !cu && this.tSaca < CLIPS[this.tipo + '-saca'].dur ? suelto(this.tipo + '-saca', this.tSaca, (this.os ??= [])) : null; if (saca) mas(saca, 1 - g); if (this.tGuarda > 0) mas(suelto(talla + '-guarda', this.tGuarda, (this.ou ??= [])), 1 - g); const bom = this.tBomba > 0 ? mas(suelto('mr133-bombeo', BOMBA - this.tBomba + 0.02, (this.ob ??= [])), 1) : null;
     // --- peso e inercia ---
     const zo = this.zoomA = ap(this.zoomA, this.cfg.optica ? this.aumento : 1, 13), s = (1 - mi * 0.72) * lerp(1, zo ** -0.8, mi), // con aumento, el arma se deja llevar menos al girar
        vv = Math.min(1.5, e.vel / 3.2) * (1 - (rec ? 0.25 : a * 0.6)), ax = lim(e.acel.x, -30, 30), az = lim(e.acel.z, -30, 30), libre = this.libre ? 0 : 1;
@@ -207,7 +195,7 @@ export class Arma {
     m.px.tick(-ax * 0.0011 * s, dt); m.py.tick(lim(-e.vy * 0.0055, -0.03, 0.045) * s, dt); m.pz.tick(-az * 0.0009 * s, dt); m.rx.tick(0, dt); m.ry.tick(0, dt); m.rz.tick(-ax * 0.0075 * s, dt);
     // el arma pivota sobre la empuñadura: se adelanta hacia donde giras, se pasa un poco al parar y se cruza al moverte de lado
     m.pv.tick((0.19 * Math.tanh(((e.vGiro || 0) * libre) / 4.2) * (1 - mi * 0.94) + (lim(-ax * 0.0024, -0.05, 0.05) - lim((e.deLado || 0) * 0.011, -0.034, 0.034)) * (1 - mi * 0.86)) * (1 - a * 0.7), dt);
-    const f = e.fase; if (c > 0.01) { const w = c * Math.min(1.1, e.vel / 4.6), z = zancada(f, this.cfg.fusil), n = Math.floor(f / Math.PI); p.x += z[0] * w; p.y += z[1] * w; p.z += z[2] * w; r.x += z[3] * w; r.y += z[4] * w; r.z += z[5] * w;
+    const f = e.fase; if (c > 0.01) { const w = c * Math.min(1.1, e.vel / 4.6), z = zancada(f, this.cfg.fusil, (this.oz ??= [])), n = Math.floor(f / Math.PI); p.x += z[0] * w; p.y += z[1] * w; p.z += z[2] * w; r.x += z[3] * w; r.y += z[4] * w; r.z += z[5] * w;
       if (n !== this.pisada && c > 0.5 && e.vel > 2.5) { const d = n % 2 ? -1 : 1, q = d > 0 ? 1 : 0.82; m.py.v -= 0.13 * q; m.rx.v -= 0.3 * q; m.rz.v += 0.22 * d; } this.pisada = n; } // cada pisada llega al arma como un golpe seco
     const bam = 0.55 * vv * (1 - mi * 0.64) * (1 - c), /* andando el arma va estable: casi todo el paso lo absorben los brazos */ tb = (0.0011 + e.temblor * 0.004 + e.cansancio * 0.0035) * (1 - mi * 0.35) * (1 - 0.88 * (e.firme || 0)), resp = (this.resp += dt * 1.55 * (1 + e.cansancio * 1.6)); // fase acumulada: ver jugador.js
     p.x += Math.sin(f) * 0.0105 * bam + m.px.x + m.gy.x * 0.16 + (Math.sin(t * 1.13) + Math.sin(t * 2.31 + 1) * 0.5) * tb;
@@ -217,8 +205,12 @@ export class Arma {
     p.z += kk.z.x + kk.hz.x + m.pz.x * 0.62 + this.retraida * 0.1; r.y += kk.y.x + m.gy.x * 0.4 + m.pv.x + m.ry.x * 0.3 + Math.sin(f - 0.5) * 0.045 * bam + (Math.sin(t * 0.9) + Math.sin(t * 0.37 + 2) * 1.4) * tb * 1.6; r.x += kk.x.x + m.gx.x * 0.5 + m.rx.x * 0.62 + Math.sin(f * 2) * 0.01 * bam + Math.sin(t * 1.35 + 2) * tb * 1.4 + this.retraida * 0.55;
     r.z += kk.r.x + m.rz.x * 0.5 + m.gy.x * 0.45 + m.pv.x * 0.7 + Math.sin(f) * 0.026 * bam - (e.lado || 0) * 0.05;
 
+    if (cu?.cine) this.curador.cine.pesa( // los brazos que curan también pesan: acusan el paso, los giros y los arranques, que el jugador anda mientras se cura
+      Math.sin(f) * 0.0075 * vv + m.px.x + m.gy.x * 0.14, -Math.abs(Math.cos(f)) * 0.0085 * vv + m.py.x - m.gx.x * 0.1 + Math.sin(resp) * 0.0012, m.pz.x * 0.6 + this.retraida * 0.05,
+      m.gx.x * 0.28 + Math.sin(f * 2) * 0.005 * vv, m.gy.x * 0.28 + m.pv.x * 0.3 + Math.sin(f - 0.5) * 0.012 * vv, m.rz.x * 0.4 + m.gy.x * 0.2 + Math.sin(f) * 0.012 * vv);
+
     // La puntería va por delante de la cámara: la pistola gira alrededor del ojo lo que la cámara aún no ha girado
-    const fw = lerp(47.4, this.cfg.optica ? 34 : 40.7, mi) + (cu?.campo ?? 0); // las curas piden algo más de campo: los brazos se ven más lejos y tapan menos
+    const fw = lerp(47.4, this.cfg.optica ? 34 : 40.7, mi) + (cu?.campo ?? 0) + (cu?.cine ? (cu.fov - 47.4) * cu.w : 0); // las curas piden algo más de campo: los brazos se ven más lejos y tapan menos
     this.cam.aspect = e.aspecto; this.cam.fov = fw; this.cam.updateProjectionMatrix();
     const esc = Math.tan(THREE.MathUtils.degToRad(fw / 2)) / Math.tan(THREE.MathUtils.degToRad(e.fovMundo / 2)), L = (1 - g) * (1 - c * 0.7) * (1 - a * 0.8 * (rec ? Math.min(sm(u, 0, 0.2), 1 - sm(u, this.dur - 0.25, this.dur)) : 1));
     const G = new M4().makeRotationFromQuaternion(euler(Math.atan(Math.tan(e.desvio.y) * esc) * L, Math.atan(Math.tan(e.desvio.x) * esc) * L, 0));
@@ -235,31 +227,32 @@ export class Arma {
     // --- piezas ---
     const quiere = this.abierta && act !== 'recarga' ? 1 : act === 'recarga' && this.vacia && !this.cfg.sinReten && !this.hecho.cierra ? 1 : 0, aMano = this.accion && !this.libre ? this.clip.corre(this.t) : null;
     if (this.tCz < 1) { const C = this.cfg.cerrojo, t0 = this.tCz; this.tCz += dt; if (!this.echada && this.tCz > C[0] * 0.75) { this.echada = true; e.expulsa?.(); } if (t0 < C[0] + C[1] && this.tCz >= C[0] + C[1] && !quiere) kk.z.da(-0.1 * this.cfg.patada.atras); if (quiere && t0 < C[0] && this.tCz >= C[0]) S.clic(1500); } // la vaina sale cuando la ventana ya está abierta, y al cerrar el arma se va un pelo hacia delante
-    const abre = this.tCz < this.cfg.cerrojo[0]; this.baja = quiere && !abre ? 1 : Math.max(0, this.baja - dt * 26); this.corr = Math.max(this.baja, ciclo(this.tCz, this.cfg.cerrojo)); let cz = aMano ?? (this.tBomba > 0 ? bomba(BOMBA - this.tBomba) : Math.min(1, this.corr)); this.czV = cz;
-    if (this.tBomba > 0) for (const [k, s, g] of BOMBEO) if (BOMBA - this.tBomba > k && BOMBA - this.tBomba - dt <= k) { S.recarga(s, 1, true); m.rx.v += g[0]; m.pz.v += g[1]; if (s === 'bombaA') e.expulsa?.(); } // cada tiro de la escopeta: atrás, sale la vaina, y adelante
+    const abre = this.tCz < this.cfg.cerrojo[0]; this.baja = quiere && !abre ? 1 : Math.max(0, this.baja - dt * 26); this.corr = Math.max(this.baja, ciclo(this.tCz, this.cfg.cerrojo)); let cz = aMano ?? (bom ? lim(bom[EN.corre], 0, 1) : Math.min(1, this.corr)); this.czV = cz;
+    if (bom) for (const { t: k, s, c: g } of CLIPS['mr133-bombeo'].ev) if (s && BOMBA - this.tBomba > k && BOMBA - this.tBomba - dt <= k) { S.recarga(s, 1, true); if (g) this.camM.cab.v += g[0]; if (s === 'bombaA') e.expulsa?.(); } // cada tiro de la escopeta: atrás, sale la vaina, y adelante
     this.pist.corredera.z = cz * this.cfg.recorrido; if (this.pist.palanca) { this.pist.palanca.z = aMano ? aMano * this.cfg.recorrido : 0; this.pist.palanca.v = aMano ? this.clip.traba(this.t) : 0; this.pist.selector.v = this.auto ? 2 : 1; } if (this.pist.una || this.pist.elevador) { const d = this.accion && !this.libre ? this.clip.fuera(this.t) : 0, L = this.cfg.riel.tramo; if (this.pist.una) this.pist.una.v = d > 0.002 && d < L ? Math.min(1, Math.min(d, L - d) / 0.008) : 0; else this.pist.elevador.v = d > 0.002 && d < L * 1.3 ? Math.min(1, Math.min(d, L * 1.3 - d) / 0.012) : 0; } this.gat = Math.max(0, this.gat - dt * 8); this.pist.gatillo.v = this.gat; this.pist.martillo.v = Math.max(cz, this.recamara ? 0.0 : 0);
     const hayBalas = this.cargador && this.cargador.balas > 0; if (this.pist.vacio) { this.pist.lleno.visible = hayBalas; this.pist.vacio.visible = !hayBalas; } else this.pist.lleno.visible = hayBalas;
     this.grupo.updateMatrixWorld(true);
 
     // --- manos ---
-    this.dedo = ap(this.dedo, (act || c > 0.3 || g > 0.3) ? 1 : 0, 14); const pd = mezclar(this.P.agarre, this.P.dedoRecto, this.dedo); if (this.gat > 0) { pd.d = { ...pd.d, index: pd.d.index.map((x, i) => x + [0.05, 0, 0.1, 0.1][i] * this.gat) }; }
-    let MD = A.clone().multiply(matriz(pd)), dD = pd.d; if (cu) { MD = mix(MD, cu.D, cu.w); dD = mezD(dD, cu.dD, cu.w); } if (this.accion && !this.libre) dD = this.clip.derecha(dD, this.t); dD = this.tD.tick(dD, dt); this.D.dedos(dD); this.D.colocar(MD, cu ? HOMBRO.d.clone().setZ(HOMBRO.d.z - 0.2 * cu.w) : HOMBRO.d, dt); // al curarse, los hombros se ponen de frente
-    let MI, dI;
-    if (this.accion && !this.libre) { [MI, dI] = this.clip.mano(this.t, A); MI.premultiply(A); }
-    else if (this.libre && !this.cfg.fusil) { MI = mano('i', CADERA.p, [0.35, -0.25, -0.9], [0.8, 0.1, 0.3]); dI = CADERA.d; }
-    else { MI = matriz(this.P.apoyo); if (this.cfg.tubo) MI.premultiply(new M4().makeTranslation(0, 0, cz * this.cfg.recorrido)); MI.premultiply(A); dI = this.P.apoyo.d; if (!this.cfg.fusil && c > 0.02 && !cu) { const w = sm(c, 0.02, 1); MI = mix(MI, bracea(f), w, 0.03); dI = mezD(dI, SUELTA, w); } }
-    // al cambiar de una acción a otra la mano no salta: persigue su sitio, y lo hace pegada al arma para no quedarse atrás cuando esta se mueve
-    const pI = new V(), qI = new Q(), sI = new V(); MI.decompose(pI, qI, sI); if (!this.ip) { this.ip = pI.clone(); this.iq = qI.clone(); this.rel = 1; }
-    if (this.antes !== act + "" + this.libre && this.ipU) { this.antes = act + '' + this.libre; this.rel = 0; this.ip0 = this.ipU.clone(); this.iq0 = this.iqU.clone(); this.id0 = this.idU; }
-    this.rel = Math.min(1, this.rel + dt / 0.28); if (this.rel < 1 && this.ip0) { const w = sm(this.rel, 0, 1), qA = new Q().setFromRotationMatrix(A); pI.lerpVectors(this.ip0.clone().applyMatrix4(A), pI, w); qI.copy(qA.multiply(this.iq0).slerp(qI, w)); dI = mezD(this.id0, dI, w); }
-    { const iA = A.clone().invert(); this.ipU = pI.clone().applyMatrix4(iA); this.iqU = new Q().setFromRotationMatrix(iA).multiply(qI); this.idU = dI; } let HI = new M4().compose(pI, qI, UNO); if (cu) { HI = mix(HI, cu.I, cu.w); dI = mezD(dI, cu.dI, cu.w); } dI = this.tI.tick(dI, dt, this.accion && !cu ? this.clip.G.abre : undefined); this.I.dedos(dI);
-    { // la mano que viaja es un cuerpo: choca con el arma y con la otra mano, y se aparta sin saltos
-      const lib = cu || !this.accion || this.libre ? 0 : this.clip.libreI, meta = new V(); if (lib > 0.01) { const iA = A.clone().invert(), M = iA.clone().multiply(HI); meta.copy(aparta(this.I, M, anatomia(this).vol, esferas(this.D, iA.multiply(MD), (this.esfD ??= [])))).multiplyScalar(lib); } this.empuje.lerp(meta, 1 - Math.exp(-60 * dt)); if (this.empuje.lengthSq() > 1e-9) { const v = this.empuje.clone(), l = v.length(); HI.setPosition(new V().setFromMatrixPosition(HI).add(v.transformDirection(A).multiplyScalar(l))); }
+    this.dedo = ap(this.dedo, (act || c > 0.3 || g > 0.3 || this.tSaca < SACA) ? 1 : 0, 14); const pd = mezclar(this.P.agarre, this.P.dedoRecto, this.dedo), enClip = this.accion && !this.libre; if (this.gat > 0) { pd.d = { ...pd.d, index: pd.d.index.map((x, i) => x + [0.05, 0, 0.1, 0.1][i] * this.gat) }; }
+    let MD, dD, MI, dI; if (enClip) { [MD, dD] = this.clip.mano(this.t, 'd'); [MI, dI] = this.clip.mano(this.t, 'i'); MI.premultiply(A); }
+    else {
+      MD = matriz(pd); dD = pd.d;
+      if (this.libre && !this.cfg.fusil) { MI = mano('i', CADERA.p, [0.35, -0.25, -0.9], [0.8, 0.1, 0.3]); dI = CADERA.d; }
+      else if (saca) { MI = matrizDe(saca, EN.I).premultiply(A); dI = dedosDe(saca, EN.dI); }
+      else { MI = matriz(this.P.apoyo); if (this.cfg.tubo) MI.premultiply(new M4().makeTranslation(0, 0, cz * this.cfg.recorrido)); MI.premultiply(A); dI = this.P.apoyo.d; }
+      if (!this.libre && !this.cfg.fusil && c > 0.02 && !cu) { const w = sm(c, 0.02, 1), z = zancada(f, false, (this.oz ??= [])); MI = mix(MI, matrizDe(z, EN.I), w, 0.03); dI = mezD(dI, dedosDe(z, EN.dI), w); }
     }
-    this.I.colocar(HI, this.cfg.hombro ? HOMBRO.i.clone().setZ(HOMBRO.i.z + this.cfg.hombro * (cu ? 1 - cu.w : 1)) : HOMBRO.i, dt); if (!this.I.reloj) ponReloj(this.I);
+    // al empezar o cortar una acción las manos no saltan: salen de donde estaban, pegadas al arma para no quedarse atrás cuando esta se mueve
+    const iA = A.clone().invert(), RI = iA.clone().multiply(MI); if (this.antes !== act + '' + this.libre && this.idU) { this.antes = act + '' + this.libre; this.rel = 0; this.I0 = this.IU; this.D0 = this.DU; this.id0 = this.idU; this.dd0 = this.ddU; }
+    this.rel = Math.min(1, (this.rel ?? 1) + dt / 0.2); let RD = MD; if (this.rel < 1 && this.I0) { const w = sm(this.rel, 0, 1); RI.copy(mix(this.I0, RI, w)); RD = mix(this.D0, RD, w); dI = mezD(this.id0, dI, w); dD = mezD(this.dd0, dD, w); }
+    this.IU = RI.clone(); this.DU = RD.clone(); this.idU = dI; this.ddU = dD; let HI = RI.premultiply(A), HD = RD.clone().premultiply(A);
+    this.D.grupo.visible = this.I.grupo.visible = !(cu?.cine && (g > 0.9 || cu.w > 0.6)); if (cu && !cu.cine) { HI = mix(HI, cu.I, cu.w); dI = mezD(dI, cu.dI, cu.w); HD = mix(HD, cu.D, cu.w); dD = mezD(dD, cu.dD, cu.w); }
+    this.D.dedos(dD); this.D.colocar(HD, cu && !cu.cine ? HOMBRO.d.clone().setZ(HOMBRO.d.z - 0.2 * cu.w) : HOMBRO.d, dt); // al curarse, los hombros se ponen de frente
+    this.I.dedos(dI); this.I.colocar(HI, this.cfg.hombro ? HOMBRO.i.clone().setZ(HOMBRO.i.z + this.cfg.hombro * (cu && !cu.cine ? 1 - cu.w : 1)) : HOMBRO.i, dt); if (!this.I.reloj) ponReloj(this.I);
 
     // --- cargadores sueltos ---
-    if (this.enMano.visible && this.accion) this.enMano.matrix.copy(A).multiply(this.cfg.tubo && this.accion === 'recarga' ? this.clip.suelto(this.t, A.clone().invert().multiply(this.I.M)) : this.clip.cargador(this.t)).multiply(this.magEnArma);
+    if (this.enMano.visible && this.accion) this.enMano.matrix.copy(A).multiply(this.clip.cargador(this.t)).multiply(this.magEnArma);
     if (this.caida) { this.cae.visible = true; this.cae.matrix.copy(this.caida.tick(dt, A)).multiply(this.magEnArma); const c = this.caida, p = c.pos; if (c.libre && c.t > 0.3 && (p.y < p.z * Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)) - 0.08 || p.length() > 0.95 || c.t > 1.2)) { this.caida = null; e.caeCargador?.(this.cargador, new V(p.x / this.esc, p.y / this.esc, p.z), c.vel.clone()); } /* fuera de la vista: sigue cayendo en el mundo */ } else this.cae.visible = false;
 
     // --- luz: el sol y el cielo giran con la cámara; bajo techo hay menos ---

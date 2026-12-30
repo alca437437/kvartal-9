@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cargarManos } from './manos.js';
-import { cargarGestos } from './motor/gestos.js';
+import { cargarClips } from './motor/clip.js';
+import { cargarCine } from './motor/cine.js';
 import { cargarRelieve, relieveDe, ponRelieve, claveRelieve } from './relieve.js';
 import { cargarHabitaciones, acristala, conHabitaciones } from './ventanas.js';
 import { cargarHorno } from './horno.js';
@@ -59,7 +60,7 @@ export async function cargarTodo(progreso) {
     for (let i = 0; i < d.length; i += 4) { const r = de(d[i]), g = de(d[i + 1]), b = de(d[i + 2]), l = r * 0.3 + g * 0.59 + b * 0.11; d[i] = a(l * 0.8 + r * 0.2); d[i + 1] = a(l * 0.8 + g * 0.2); d[i + 2] = a(l * 0.8 + b * 0.2); }
     cielo.needsUpdate = true; });
   for (const [k, e] of Object.entries(DIBUJOS)) tareas.push(async () => { const x = imagenes[k] = await tl.loadAsync(`public/textures/pisos/${k}.${e}`); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 16; x.colorSpace = THREE.SRGBColorSpace; });
-  tareas.push(cargarManos, cargarGestos, cargarRelieve, cargarHabitaciones, () => cargarHorno(['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'b1', 'b2', 'b3', 'b4']));
+  tareas.push(cargarManos, cargarClips, cargarCine, cargarRelieve, cargarHabitaciones, () => cargarHorno(['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'b1', 'b2', 'b3', 'b4']));
   let n = 0;
   await Promise.all(tareas.map((t) => t().then(() => progreso(++n / tareas.length))));
 }

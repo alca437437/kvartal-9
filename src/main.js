@@ -23,8 +23,7 @@ import { crearGranada } from './granada.js';
 import { vuela, ensaya, cabe, alza } from './vuelo.js';
 import { Efectos } from './efectos.js';
 import { euros, valor, OBJETOS, CARTUCHERA, capacidad } from './objetos.js';
-import { gestoCarga, CARGADORES } from './motor/carga.js';
-import { POSTURAS } from './posturas.js';
+import { gestoCarga, CARGADORES } from './motor/llenar.js';
 import { encajona, meteCreciendo, TECLAS, Contenedor } from './inventario.js';
 import * as S from './sonido.js';
 import { Voces } from './voces.js';
@@ -172,7 +171,8 @@ function tickLuces(dt = 1 / 60) {
   const d = arma.dir.clone().transformDirection(cam.matrixWorld), p = mapa.mundo.rayo(jug.ojo, d, 90); let t = p ? p.t : 90; for (const e of enemigos) { const h = e.rayo(jug.ojo, d, t); if (h) t = h.t; }
   if (t < 90) { mLaser.position.copy(jug.ojo).addScaledVector(d, t - 0.015); mLaser.scale.setScalar(0.007 + t * 0.0028); mLaser.visible = true; }
 }
-const capturar = () => { if (document.pointerLockElement) return; const p = $('lienzo').requestPointerLock?.(); p?.catch?.(() => {}); };
+/** Si acabas de soltar el ratón con Escape, el navegador no lo devuelve hasta pasado un segundo largo: se vuelve a pedir una vez. */
+const capturar = (otra = true) => { if (document.pointerLockElement) return; const p = $('lienzo').requestPointerLock?.(); p?.catch?.(() => { if (otra) setTimeout(() => { if (estado === 'sotano' || estado === 'carga' || (estado === 'juego' && !abierto)) capturar(false); }, 1400); }); };
 function pausa() {
   if (estado !== 'juego') return; estado = 'pausa'; suelta(); cerrarPanel(); S.callar();
   $('fin').hidden = true; $('lema').textContent = `En pausa. Ronda ${partida.ronda}, ${euros(partida.dinero)}.`; pintaMonedas(); $('jugar').textContent = 'Seguir'; $('abandonar').hidden = false; $('pinturas').hidden = $('bajar').hidden = true; $('menu').hidden = false; $('hud').hidden = true;
@@ -192,7 +192,7 @@ function abrePinturas() { if (estado !== 'menu' && estado !== 'fin') return; vac
 function cierraPinturas() { if (estado !== 'pinturas') return; vestidor.cierra(); estado = 'menu'; $('fin').hidden = true; $('menu').hidden = false; pintaMonedas(); }
 /** El refugio (el sótano o la casa que tengas): se va desde el menú y se sale por su puerta, que lleva a la calle, o con Escape, que vuelve al menú. */
 async function abreSotano() {
-  if (estado !== 'menu' && estado !== 'fin') return; S.despertar(); S.volumen(vol); capturar(); vaciar(); mLaser.visible = false; const era = estado; estado = 'carga'; $('paso').firstElementChild.textContent = `Volviendo ${casa().a}`; avanza(0.6); $('menu').hidden = $('cinta').hidden = true; $('paso').hidden = false; await new Promise((r) => setTimeout(r, 30));
+  if (estado !== 'menu' && estado !== 'fin') return; S.despertar(); S.volumen(vol); S.cascos(false); capturar(); vaciar(); mLaser.visible = false; const era = estado; estado = 'carga'; $('paso').firstElementChild.textContent = `Volviendo ${casa().a}`; avanza(0.6); $('menu').hidden = $('cinta').hidden = true; $('paso').hidden = false; await new Promise((r) => setTimeout(r, 30));
   try { await sotano.abre(render, lente, cierraSotano); estado = 'sotano'; } catch (e) { console.error(e); estado = era; $('menu').hidden = false; aviso('No se ha podido abrir la puerta de casa'); } $('paso').hidden = true; antes = performance.now(); if (estado === 'sotano' && !document.pointerLockElement) capturar();
 }
 function cierraSotano(calle = false) { if (estado !== 'sotano') return; sotano.cierra(); sinSombra = true; estado = 'menu'; if (calle) return jugar(); document.exitPointerLock?.(); $('fin').hidden = true; $('menu').hidden = false; pintaMonedas(); }
@@ -230,7 +230,7 @@ const usar = (o) => { if (quieto()) return usarYa(o); if (arma.accion === 'recar
 /** Meter balas a mano: con una caja y un cargador concretos, o lo que toque. Al acabar uno sigue con el siguiente. */
 function cargaBalas(caja = null, uno = null) {
   if (jug.cura) return; if (arma.accion === 'recarga') return aviso('Termina primero con el arma'); const q = uno ? [caja, uno] : jug.inv.porLlenar(caja, arma.cfg?.mag); if (!q || q[1].balas >= capacidad(q[1].id)) return aviso(uno || !jug.inv.todo.some((o) => OBJETOS[o.id].para) ? (uno ? 'Ese cargador ya está lleno' : 'No llevas balas sueltas') : 'No llevas cargadores de ese calibre que llenar');
-  const [k, m] = q, tipo = CARGADORES[m.id].arma, n = Math.min(k.balas, capacidad(m.id) - m.balas); arma.cancelar(true); arma.curador.ponCargador(arma.modelo(tipo), tipo); if (abierto) cerrarPanel(true); tec.apunta = false; jug.llena(k, m, gestoCarga(m.id, POSTURAS[tipo], n), OBJETOS[m.id].nombre.split(',')[0]);
+  const [k, m] = q, tipo = CARGADORES[m.id].arma, n = Math.min(k.balas, capacidad(m.id) - m.balas); arma.cancelar(true); arma.curador.ponCargador(arma.modelo(tipo), tipo); if (abierto) cerrarPanel(true); tec.apunta = false; jug.llena(k, m, gestoCarga(m.id, n), OBJETOS[m.id].nombre.split(',')[0]);
 }
 function abrirPanel(b = null) { lados = botin.cercanos(b); bote = b; abierto = true; tBusca = 0; suelta(); document.exitPointerLock?.(); $('panel').hidden = false; $('estado').hidden = true; pintaPanel(); S.rebusca(); }
 function cerrarPanel(captura = false) { if (abierto) panel.cancela(); abierto = false; bote = null; lados = []; jug.inv.abierto = null; $('panel').hidden = true; $('estado').hidden = false; if (captura) capturar(); }

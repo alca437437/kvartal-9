@@ -38,7 +38,7 @@ export class Voces {
   avisa(e, k, radio = false) {
     if (!this.jug) return; const l = G.voz[k], m = this.mide(e), calma = TRANQUILAS.has(k), q = OIDO[calma ? 'aviso' : 'grito']; let i; do i = Math.floor(Math.random() * l.length); while (l.length > 1 && i === this.ultima[k]); this.ultima[k] = i;
     const c = this.charlas.get(e.esc); if (c) this.calla(e.esc, c); if (m.d < (radio ? 22 : calma ? 26 : 48)) this.letrero(...l[i]); if (radio && m.d < 22) S.radio(e.pos); if (m.d > q.max) return;
-    const f = this.ficha(e); this.cuenta.avisos++; this.carga(`${k}${i}_${f.voz}`).then((b) => { if (!b || e.muerto) return; const espera = f.dice ? Math.max(0, f.dice.resta()) : 0; if (espera > 1.2) return; f.dice = this.pon(e, b, calma ? 'aviso' : 'grito', m, { tono: f.tono, retraso: espera + (radio ? 0.12 : 0) + m.d / 340 }); });
+    const f = this.ficha(e), D = this.de; this.cuenta.avisos++; this.carga(`${k}${i}_${f.voz}`).then((b) => { if (!b || e.muerto || this.de !== D) return; /* D: si entretanto te has ido del barrio, se calla */ const espera = f.dice ? Math.max(0, f.dice.resta()) : 0; if (espera > 1.2) return; f.dice = this.pon(e, b, calma ? 'aviso' : 'grito', m, { tono: f.tono, retraso: espera + (radio ? 0.12 : 0) + m.d / 340 }); });
   }
 
   // --- charla --------------------------------------------------------------------------------------------
@@ -53,8 +53,8 @@ export class Voces {
     }
     if (c.dos.some((e) => e.muerto)) return this.calla(q, c); if (c.pide || (c.v && c.v.resta() > 0)) return; if ((c.pausa -= dt) > 0) return;
     if (c.i >= c.lineas.length) { c.lineas = c.v = null; c.t = az(12, 32); return; }
-    const [bg, es] = c.lineas[c.i], e = c.dos[c.i % 2], otro = c.dos[1 - (c.i % 2)], f = this.ficha(e), L = c.lineas; c.pide = true; this.carga(`c${c.n}_${c.i}_${f.voz}`).then((b) => {
-      c.pide = false; if (!b || c.lineas !== L || e.muerto) return; const m = this.mide(e); c.v = f.dice = this.pon(e, b, 'charla', m, { tono: f.tono }); if (!c.v) { c.pausa = 1; return; } c.i++; c.pausa = az(0.2, 0.85); this.cuenta.frases++; e.habla = { a: otro, t: Math.min(1.1, c.v.dura) }; if (m.d < (m.tapa ? 11 : 20)) this.letrero(bg, es, c.v.dura + 1);
+    const [bg, es] = c.lineas[c.i], e = c.dos[c.i % 2], otro = c.dos[1 - (c.i % 2)], f = this.ficha(e), L = c.lineas, D = this.de; c.pide = true; this.carga(`c${c.n}_${c.i}_${f.voz}`).then((b) => {
+      c.pide = false; if (!b || c.lineas !== L || e.muerto || this.de !== D) return; const m = this.mide(e); c.v = f.dice = this.pon(e, b, 'charla', m, { tono: f.tono }); if (!c.v) { c.pausa = 1; return; } c.i++; c.pausa = az(0.2, 0.85); this.cuenta.frases++; e.habla = { a: otro, t: Math.min(1.1, c.v.dura) }; if (m.d < (m.tapa ? 11 : 20)) this.letrero(bg, es, c.v.dura + 1);
     });
   }
 

@@ -1,4 +1,4 @@
-// La curva con la que se recorren todas las pistas de los gestos. Los gestos están en motor/gestos.js.
+// La curva con la que se recorren las pistas de la férula (motor/curaciones.js). Las armas y las demás curas van en clips horneados.
 /** Valor de una pista [t, a, b, …] en el segundo t: curva que pasa por todos los puntos sin frenar en cada uno. */
 export function pista(l, t, sal = []) {
   const n = l.length, k = l[0].length - 1; if (t <= l[0][0] || n < 2) { for (let c = 0; c < k; c++) sal[c] = l[0][c + 1]; return sal; } if (t >= l[n - 1][0]) { for (let c = 0; c < k; c++) sal[c] = l[n - 1][c + 1]; return sal; }
